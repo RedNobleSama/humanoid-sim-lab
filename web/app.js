@@ -11,7 +11,7 @@ let controlsChanged = 0;
 const lessons = [
   {
     name: "走 6 秒，能走出 3 米吗？",
-    text: "让 G1 从静止开始，以 0.50 m/s 的目标速度前进。观察左右膝的交替弯曲，对比目标距离和实际位移。",
+    text: "从静止开始，以 0.50 m/s 的目标速度前进。观察左右膝的交替弯曲，对比目标距离和实际位移。",
     action: "trial",
     running: "walk",
     done: "done",
@@ -19,7 +19,7 @@ const lessons = [
   },
   {
     name: "站着不动也需要控制吗？",
-    text: "回到初始姿态，撤去电机力矩。用四分之一速度观察 1 秒内骨盆高度的变化和膝盖的弯曲。",
+    text: "回到初始姿态，撤去电机力矩。用四分之一速度观察 1 秒内基座高度的变化和膝盖的弯曲。",
     action: "drop",
     running: "drop",
     done: "dropped",
@@ -33,8 +33,45 @@ function send(op, value) {
   }
 }
 
+function setupMachine(profile) {
+  const id = profile.key;
+  document.body.dataset.robot = id;
+  $("machines").replaceChildren();
+  for (const [key, title] of Object.entries(profile.choices)) {
+    const link = document.createElement("a");
+    link.href = "/?robot=" + key;
+    link.textContent = title;
+    if (id === key) link.setAttribute("aria-current", "page");
+    $("machines").append(link);
+  }
+  $("matchup").hidden = Object.keys(profile.choices).length < 2;
+  $("matchup").href = "/matchup?robot=" + id;
+  $("tutorial").href = id === "t1" ? "/lessons#lesson-11" : "/lessons";
+  $("study").href = "/study?robot=" + id;
+  $("replay").href = "/replay?robot=" + id + "#walk";
+  $("stopHint").textContent = "./sim stop --robot " + profile.default;
+  $("backendHint").textContent =
+    "./sim start --robot " + id + " --backend physx";
+  $("rosHint").textContent = "./sim ros --robot " + id;
+  document
+    .querySelectorAll(".g1-only")
+    .forEach((el) => (el.hidden = id !== "g1"));
+  sliders.forEach((el, i) => {
+    el.min = profile.bounds[i][0];
+    el.max = profile.bounds[i][1];
+  });
+  keys.s = [profile.reverse, 0, 0];
+  keys.a = [0, profile.strafe, 0];
+  keys.d = [0, -profile.strafe, 0];
+  $("reverse").dataset.v = keys.s.join(",");
+  $("plot").setAttribute(
+    "aria-label",
+    "最近六秒的左右膝关节角度，" + profile.knees.join("、"),
+  );
+}
+
 function link() {
-  const ws = new WebSocket("ws://" + location.host + "/ws");
+  const ws = new WebSocket("ws://" + location.host + "/ws" + location.search);
   socket = ws;
   ws.binaryType = "blob";
   ws.onmessage = ({ data }) => {
@@ -47,6 +84,7 @@ function link() {
     }
     const state = JSON.parse(data);
     if (state.history) {
+      setupMachine(state.profile);
       historyData = state.history;
       sample = undefined;
       return;
@@ -73,31 +111,45 @@ function link() {
 
 function render(state) {
   if (state.backend !== sample?.backend) {
-    const title = { mujoco: "MuJoCo", physx: "独立 PhysX", newton: "Newton / MJWarp" }[
-      state.backend
-    ];
+    const title = {
+      mujoco: "MuJoCo",
+      physx: "独立 PhysX",
+      newton: "Newton / MJWarp",
+    }[state.backend];
     $("engine").textContent = title;
-    $("stageBackend").textContent = title + "  ·  29 轴";
+    $("stageBackend").textContent =
+      state.robot.toUpperCase() +
+      "  ·  " +
+      title +
+      "  ·  " +
+      state.axes +
+      " 轴";
     $("engineInfo").textContent =
       state.backend === "mujoco"
         ? "MuJoCo 动力学与显示 · 仅限仿真"
         : title + " 动力学 · MuJoCo 显示";
-    $("scene").alt = title + " 中的宇树 G1 实时仿真";
-    document.title = "G1 · " + title + (state.ros ? " · ROS 2" : "");
-  }
-  if (state.policy !== sample?.policy) {
-    document.querySelector("h1").textContent =
-      state.policy === "student" ? "G1 学生策略" : "G1 运动实验室";
+    $("scene").alt = title + " 中的" + state.label + "实时仿真";
+    $("machineInfo").textContent =
+      state.axes +
+      " 轴 · " +
+      state.actions +
+      " 维动作 · " +
+      (state.policy === "student" ? "学生策略" : "官方策略");
+    document.title =
+      state.label + " · " + title + (state.ros ? " · ROS 2" : "");
   }
   const fresh = !sample || state.revision !== sample.revision;
   if (historyData.length && state.t < historyData.at(-1)[0]) historyData = [];
   if (!historyData.length || state.t !== historyData.at(-1)[0]) {
     historyData.push([state.t, ...state.knees]);
-    while (historyData.length && state.t - historyData[0][0] > 6) historyData.shift();
+    while (historyData.length && state.t - historyData[0][0] > 6)
+      historyData.shift();
   }
   if (!sample || state.lesson !== sample.lesson) {
-    if (state.lesson === "drop" || (state.lesson === "dropped" && !sample)) lab = 1;
-    if (state.lesson === "walk" || (state.lesson === "done" && !sample)) lab = 0;
+    if (state.lesson === "drop" || (state.lesson === "dropped" && !sample))
+      lab = 1;
+    if (state.lesson === "walk" || (state.lesson === "done" && !sample))
+      lab = 0;
   }
   sample = state;
   $("time").textContent = state.t.toFixed(2) + " s";
@@ -105,22 +157,39 @@ function render(state) {
   $("runState").classList.toggle("still", state.paused);
   $("playText").textContent = state.paused ? "继续" : "暂停";
   $("pause").setAttribute("aria-label", state.paused ? "继续仿真" : "暂停仿真");
-  $("playIcon").setAttribute("d", state.paused ? "M6 4l13 8-13 8Z" : "M8 5v14M16 5v14");
+  $("playIcon").setAttribute(
+    "d",
+    state.paused ? "M6 4l13 8-13 8Z" : "M8 5v14M16 5v14",
+  );
   $("warning").hidden = state.active && !state.fallen;
-  $("warning").textContent = state.active ? "检测到跌倒，按 R 重置" : "电机已关闭 · 按 R 恢复控制";
+  $("warning").textContent = state.active
+    ? "检测到跌倒，按 R 重置"
+    : "电机已关闭 · 按 R 恢复控制";
   $("source").textContent =
-    state.source === "ros" ? "ROS 2 控制中" : state.active ? "本地策略" : "无力矩";
+    state.source === "ros"
+      ? "ROS 2 控制中"
+      : state.active
+        ? "本地策略"
+        : "无力矩";
   $("note").textContent = state.ros
     ? "收到 /cmd_vel 后由 ROS 2 接管。停止发送 0.5 秒后，自动发出站定指令。"
-    : "向前、向左和向左转均为正值。按 X 站定，空格暂停。";
+    : state.robot === "t1"
+      ? "T1 低速时可能只调整姿态。试试 0.50 m/s，按 X 站定。"
+      : "向前、向左和向左转均为正值。按 X 站定，空格暂停。";
   if (fresh) {
     $("view").value = state.view;
     $("rate").value = String(state.rate);
   }
   for (const id of ["x", "y", "vx", "z"]) {
-    $(id).textContent = (Math.abs(state[id]) < 0.005 ? 0 : state[id]).toFixed(2);
+    $(id).textContent = (Math.abs(state[id]) < 0.005 ? 0 : state[id]).toFixed(
+      2,
+    );
   }
-  if (performance.now() - controlsChanged > 100 || state.source === "ros" || state.paused) {
+  if (
+    performance.now() - controlsChanged > 100 ||
+    state.source === "ros" ||
+    state.paused
+  ) {
     sliders.forEach((el, i) => {
       if (!el.matches(":active")) el.value = state.cmd[i];
       $(el.id + "Val").textContent = state.cmd[i].toFixed(2);
@@ -130,10 +199,12 @@ function render(state) {
     const values = b.dataset.v.split(",").map(Number);
     b.classList.toggle(
       "selected",
-      state.active && values.every((v, i) => Math.abs(v - state.cmd[i]) < 0.001),
+      state.active &&
+        values.every((v, i) => Math.abs(v - state.cmd[i]) < 0.001),
     );
   }
-  for (const el of [...sliders, ...presets]) el.disabled = state.source === "ros";
+  for (const el of [...sliders, ...presets])
+    el.disabled = state.source === "ros";
   updateLesson();
   plot();
 }
@@ -149,7 +220,11 @@ function updateLesson() {
   $("progress").hidden = !doing;
   $("progress").value = doing ? sample.t / item.duration : 0;
   $("trial").disabled = sample?.source === "ros";
-  $("trialText").textContent = doing ? "重新开始" : done ? "再做一次" : "开始实验";
+  $("trialText").textContent = doing
+    ? "重新开始"
+    : done
+      ? "再做一次"
+      : "开始实验";
   let text = item.text;
   if (doing && lab === 0) {
     text = "观察两条膝关节角度曲线。运行到 6 秒时，模拟器会自动暂停。";
@@ -161,10 +236,10 @@ function updateLesson() {
       Math.abs(3 - sample.x).toFixed(3) +
       " 米。Y 轴位移 " +
       sample.y.toFixed(3) +
-      " 米。换个后端再看，前进距离相近时，侧移方向相同吗？";
+      " 米。观察左右膝交替弯曲时，前向速度有什么变化？";
   } else if (done) {
     text =
-      "骨盆高度从 " +
+      "基座高度从 " +
       sample.startHeight.toFixed(3) +
       " 米降至 " +
       sample.z.toFixed(3) +
@@ -177,8 +252,9 @@ function updateLesson() {
     review.href = "/lessons#lesson-10";
     review.textContent = "换一个后端对照 →";
   } else if (done) {
-    review.href = lab === 0 ? "/study" : "/study#stand";
-    review.textContent = lab === 0 ? "分解 6 秒位移差距 →" : "对比四种站立条件 →";
+    review.href = $("study").href + (lab === 0 ? "" : "#stand");
+    review.textContent =
+      lab === 0 ? "分解 6 秒位移差距 →" : "对比四种站立条件 →";
   }
 }
 
@@ -188,7 +264,10 @@ function plot() {
   const dpr = window.devicePixelRatio || 1,
     w = canvas.clientWidth,
     h = canvas.clientHeight;
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+  if (
+    canvas.width !== Math.round(w * dpr) ||
+    canvas.height !== Math.round(h * dpr)
+  ) {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
   }
@@ -196,7 +275,8 @@ function plot() {
   ctx.clearRect(0, 0, w, h);
   const yTop = Math.max(
     0.8,
-    Math.ceil(Math.max(0, ...historyData.flatMap((row) => row.slice(1))) * 2) / 2,
+    Math.ceil(Math.max(0, ...historyData.flatMap((row) => row.slice(1))) * 2) /
+      2,
   );
   const lo = -0.1,
     x = 34;
@@ -250,7 +330,8 @@ $("next").onclick = () => {
 };
 $("trial").onclick = () => {
   send(lessons[lab].action);
-  if (innerWidth < 960) document.querySelector(".stage").scrollIntoView({ block: "start" });
+  if (innerWidth < 960)
+    document.querySelector(".stage").scrollIntoView({ block: "start" });
 };
 $("guide").onclick = () => $("help").showModal();
 for (const el of sliders) {
@@ -263,7 +344,9 @@ for (const el of sliders) {
     );
   };
 }
-presets.forEach((b) => (b.onclick = () => send("move", b.dataset.v.split(",").map(Number))));
+presets.forEach(
+  (b) => (b.onclick = () => send("move", b.dataset.v.split(",").map(Number))),
+);
 const keys = {
   w: [0.5, 0, 0],
   s: [-0.35, 0, 0],

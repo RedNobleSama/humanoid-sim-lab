@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>G1 · 两套仿真中的行走轨迹</title>
+    <title>__MODEL__ · 两套仿真中的行走轨迹</title>
     <style>
       * {
         box-sizing: border-box;
@@ -258,14 +258,14 @@
     <main>
       <header>
         <div>
-          <h1>同一个 G1 策略，会走到同一个点吗？</h1>
+          <h1>同一个 __MODEL__ 策略，会走到同一个点吗？</h1>
           <p class="subtitle" id="subtitle"></p>
         </div>
-        <span class="badge">仿真对照 · 29 轴</span>
+        <span class="badge">仿真对照 · __AXES__ 轴</span>
       </header>
       <section>
         <div class="caption">
-          <h2>骨盆轨迹 · 俯视</h2>
+          <h2>基座轨迹 · 俯视</h2>
           <div class="legend"><span class="a">MuJoCo</span><span class="b" id="other"></span></div>
         </div>
         <svg
@@ -320,8 +320,7 @@
         </table>
       </section>
       <footer>
-        <b>动手试一试</b>　拖动时间轴，观察哪一方向的差距更大。两路使用相同的速度命令和 ONNX
-        策略，分别根据自身的物理状态调整动作。模型资产、接触求解和初始瞬态都会影响轨迹。
+        <b>动手试一试</b>　拖动时间轴，观察哪一方向的差距更大。两路使用相同的速度命令和行走策略，分别根据自身的物理状态调整动作。模型资产、接触求解和初始瞬态都会影响轨迹。
       </footer>
       <noscript>请在浏览器中允许本地 JavaScript，以查看轨迹和滑块。</noscript>
     </main>

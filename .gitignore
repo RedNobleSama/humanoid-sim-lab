@@ -16,6 +16,12 @@ logs/
 *.pt
 *.mp4
 *.mjb
+*.stl
+*.STL
+*.usd
+*.usda
+*.usdc
+*.usdz
 .DS_Store
 *.csv
 *.npz

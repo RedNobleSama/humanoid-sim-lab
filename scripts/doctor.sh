@@ -14,7 +14,7 @@ if [[ -x .venv/bin/python ]]; then
     .venv/bin/python -c 'from importlib.metadata import version; print("MuJoCo",version("mujoco"),"· ONNX Runtime",version("onnxruntime"))'
     .venv/bin/python scripts/assets.py --offline || true
 else
-    echo '运行 ./sim setup 准备 MuJoCo 和宇树资源。'
+    echo '运行 ./sim setup 准备 MuJoCo 和各机型资源。'
 fi
 if command -v docker >/dev/null && docker image inspect "$(cat ros2/image.lock)" &>/dev/null; then
     echo 'ROS 2 Jazzy 镜像已就绪。用 ./sim ros-check 验证消息往返。'

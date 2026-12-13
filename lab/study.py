@@ -5,6 +5,8 @@ import csv
 import json
 from pathlib import Path
 
+from robots import DEFAULT, add_robot, get_robot
+
 from .robot import Robot
 
 ASSETS = Path(__file__).resolve().parents[1] / "web"
@@ -28,7 +30,7 @@ def distance_parts(speed, x0, x1, x6):
 def observe(robot, *, speed=0.0, gain=1.0, seconds=6):
     """独立复位，包含零时刻。每帧采集世界坐标、机身速度和左膝的实际状态。"""
     robot.reset()
-    knee = robot.names.index("left_knee_joint")
+    knee = robot.names.index(robot.spec.knees[0])
     original = robot.policy.kp
     trace = {"time": [], "x": [], "z": [], "body_vx": [], "knee": [], "torque": []}
     fell_at = None
@@ -53,8 +55,8 @@ def observe(robot, *, speed=0.0, gain=1.0, seconds=6):
     return {"speed": speed, "gain": gain, "fell_at": fell_at, **trace}
 
 
-def collect():
-    robot = Robot()
+def collect(robot_key=DEFAULT):
+    robot = Robot(robot=robot_key)
     walks = []
     for speed in SPEEDS:
         run = observe(robot, speed=speed)
@@ -62,10 +64,17 @@ def collect():
         run["parts"] = distance_parts(speed, x[0], x[round(1 / robot.dt)], x[-1])
         walks.append(run)
     stands = [observe(robot, gain=k, seconds=3) for k in GAINS]
-    return {"dt": robot.dt, "walks": walks, "stands": stands}
+    return {
+        "dt": robot.dt,
+        "robot": robot_key,
+        "fallHeight": robot.spec.fall_height,
+        "walks": walks,
+        "stands": stands,
+    }
 
 
 def summary(data):
+    print(get_robot(data["robot"]).label)
     print("目标 m/s    6 秒位移     首秒差距     后 5 秒差距    总差距")
     for run in data["walks"]:
         d = run["parts"]
@@ -118,6 +127,9 @@ def page(data, *, offline=False):
         text = text.replace('<link rel="stylesheet" href="/study.css" />', f"<style>{css}</style>")
         text = text.replace('<script src="/study.js"></script>', f"<script>{js}</script>")
         text = text.replace('<a href="/">返回实验台</a>', "<span>本地实验记录</span>")
+    spec = get_robot(data["robot"])
+    text = text.replace("__LABEL__", spec.label).replace("__AXES__", str(spec.axes))
+    text = text.replace("__ROBOT__", spec.key).replace('href="/"', f'href="/?robot={spec.key}"')
     return text.replace("__DATA__", json.dumps(data, allow_nan=False, separators=(",", ":")))
 
 
@@ -125,6 +137,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, help="保存可交互的离线实验分析")
     parser.add_argument("--csv", type=Path, help="导出十组实验的 50 Hz 采样数据")
+    add_robot(parser)
     args = parser.parse_args()
     paths = [p.resolve() for p in (args.html, args.csv) if p]
     if len(set(paths)) != len(paths):
@@ -132,7 +145,10 @@ def main():
     for p in paths:
         if p.exists():
             parser.error(f"{p} 已存在，请换个文件名")
-    data = collect()
+    try:
+        data = collect(args.robot)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     summary(data)
     if args.html:
         args.html.parent.mkdir(exist_ok=True, parents=True)

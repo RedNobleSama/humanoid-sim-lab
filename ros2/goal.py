@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import time
 
 import rclpy
@@ -14,14 +15,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--distance", type=float, default=2)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--expect-robot")
     args = parser.parse_args()
+    profile = json.loads(os.environ["HUMANOID_PROFILE"])
+    if args.expect_robot and args.expect_robot != profile["key"]:
+        parser.error(
+            f"当前 ROS 2 实验台运行 {profile['key']}，与请求的 {args.expect_robot} 不符。未发送指令。"
+        )
     rclpy.init(args=[])
-    node = rclpy.create_node("g1_distance_goal")
+    node = rclpy.create_node(profile["key"] + "_distance_goal")
     pub = node.create_publisher(Twist, "/cmd_vel", 1)
-    goal = DistanceGoal(args.distance, time.monotonic())
+    goal = DistanceGoal(args.distance, time.monotonic(), **profile["goal"])
 
     def on_odom(msg):
-        if msg.header.frame_id != "odom" or msg.child_frame_id != "pelvis":
+        if msg.header.frame_id != "odom" or msg.child_frame_id != profile["base"]:
             goal.finish("frame_mismatch")
             return
         t = msg.header.stamp

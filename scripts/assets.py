@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPException
@@ -12,20 +13,26 @@ from tempfile import NamedTemporaryFile
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
+if __package__ in (None, ""):
+    sys.path.insert(0, str(ROOT))  # 兼容直接执行 python scripts/assets.py
+
+from robots import ROBOTS, add_robot, get_robot
 
 
-def resources(isaac):
+def resources(isaac, robot="g1"):
     if isaac:
         manifest = json.loads((ROOT / "isaac/assets.lock.json").read_text())
         for name, sha in manifest["files"].items():
             yield ROOT / ".local/isaac-assets" / name, sha, f"{manifest['source']}/{name}"
     else:
-        manifest = json.loads(Path(__file__).with_suffix(".lock.json").read_text())
+        profile = get_robot(robot)
+        manifest = json.loads(profile.manifest.read_text())
+        owner = manifest.get("owner", "unitreerobotics")
         for name, spec in manifest["files"].items():
             repo = spec["source"]
             rev = manifest["revisions"][repo]
-            url = f"https://raw.githubusercontent.com/unitreerobotics/{repo}/{rev}/{spec['path']}"
-            yield ROOT / ".local/unitree" / name, spec["sha256"], url
+            url = f"https://raw.githubusercontent.com/{owner}/{repo}/{rev}/{spec['path']}"
+            yield profile.assets / name, spec["sha256"], url
 
 
 def digest(path):
@@ -64,14 +71,19 @@ def ensure(item, offline, install_command):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="仅校验本地文件")
-    parser.add_argument("--isaac", action="store_true", help="准备 Isaac Lab 需要的 USD 依赖")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--isaac", action="store_true", help="准备 Isaac Lab 需要的 USD 依赖")
+    add_robot(group, default=None)
     args = parser.parse_args()
-    files = list(resources(args.isaac))
-    command = "setup-lab" if args.isaac else "setup"
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        fetched = sum(pool.map(lambda item: ensure(item, args.offline, command), files))
-    label = "Isaac Lab" if args.isaac else "G1"
-    print(f"{label} 资源已校验 {len(files)} 个，下载 {fetched} 个。")
+    for key in [args.robot] if args.isaac or args.robot else ROBOTS:
+        files = list(resources(args.isaac, key))
+        command = "setup-lab" if args.isaac else f"setup --robot {key}"
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            fetched = sum(
+                pool.map(lambda item, cmd=command: ensure(item, args.offline, cmd), files)
+            )
+        label = "Isaac Lab" if args.isaac else get_robot(key).label
+        print(f"{label} 资源已校验 {len(files)} 个，下载 {fetched} 个。")
 
 
 if __name__ == "__main__":

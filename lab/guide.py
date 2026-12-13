@@ -15,6 +15,7 @@ PAGES = {
     "plan": ("开发计划", "roadmap.md"),
     "log": ("开发记录", "development.md"),
     "lessons": ("学习教程", "lessons.md"),
+    "robots": ("机型手册", "robots.md"),
     "isaac-sim": ("Isaac Sim", "isaac-sim.md"),
 }
 DOCS = {file: slug for slug, (_, file) in PAGES.items()}
@@ -115,9 +116,9 @@ def page(slug="plan", *, offline=False):
         links.append('<a href="/">实验台</a>')
         links.append('<a href="/study">实验分析</a>')
         links.append('<a href="/replay">轨迹回放</a>')
-        links.append('<a href="/regress">跨仿真</a>')
-        links.append('<a href="/training">步态训练</a>')
-        links.append('<a href="/stress">扰动实验</a>')
+        links.append('<a href="/regress">G1 跨仿真</a>')
+        links.append('<a href="/training">G1 训练</a>')
+        links.append('<a href="/stress">G1 扰动</a>')
     for name, (label, _) in PAGES.items():
         current = ' aria-current="page"' if not offline and slug == name else ""
         links.append(f'<a href="{"#" if offline else "/"}{name}"{current}>{label}</a>')
@@ -130,8 +131,8 @@ def page(slug="plan", *, offline=False):
         script = '<script src="/guide.js"></script>'
     return f"""<!doctype html><html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>G1 · {escape(title)}</title>{style}</head>
-<body><header><div><b>G1 运动实验室</b><nav>{"".join(links)}</nav></div></header>
+<title>人形机器人 · {escape(title)}</title>{style}</head>
+<body><header><div><b>人形机器人实验室</b><nav>{"".join(links)}</nav></div></header>
 <main>{content}</main>{script}</body></html>"""
 
 

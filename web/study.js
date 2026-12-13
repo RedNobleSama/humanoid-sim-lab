@@ -57,7 +57,7 @@ function describe() {
     );
     text(
       "exercise",
-      "切换 0.20 与 0.25 m/s。第一秒后，哪一组还在前进？再切到速度曲线看它是否一直跟得上命令。",
+      "从 0.20 m/s 开始逐档提高目标速度。哪一组在第一秒后仍持续前进？再切到速度曲线看它是否一直跟得上命令。",
     );
     text(
       "method",
@@ -67,9 +67,13 @@ function describe() {
     const fell = run.fell_at;
     text("summaryTitle", "首次触发跌倒判据");
     text("total", fell === null ? "3 秒内未触发" : fixed(fell, 2) + " s");
-    field("parts", "第 1 秒骨盆高度", fixed(run.z[Math.round(1 / samples.dt)]) + " m");
-    field("parts", "第 3 秒骨盆高度", fixed(run.z.at(-1)) + " m");
-    field("parts", "最低骨盆高度", fixed(Math.min(...run.z)) + " m");
+    field(
+      "parts",
+      "第 1 秒基座高度",
+      fixed(run.z[Math.round(1 / samples.dt)]) + " m",
+    );
+    field("parts", "第 3 秒基座高度", fixed(run.z.at(-1)) + " m");
+    field("parts", "最低基座高度", fixed(Math.min(...run.z)) + " m");
     text(
       "reading",
       run.gain === null
@@ -84,7 +88,9 @@ function describe() {
     );
     text(
       "method",
-      "每 20 ms 检查一次，骨盆低于 0.48 m 或骨盆向上轴与世界竖直方向的夹角超过 60°，即触发本项目的跌倒判据。曲线展示采样时刻的左膝角度和力矩。结果只适用于这一仿真配置。",
+      "每 20 ms 检查一次，基座低于 " +
+        samples.fallHeight.toFixed(2) +
+        " m 或基座向上轴与世界竖直方向的夹角超过 60°，即触发本项目的跌倒判据。曲线展示采样时刻的左膝角度和力矩。结果只适用于这一仿真配置。",
     );
   }
 }
@@ -95,7 +101,9 @@ function selectMode(which) {
   $("stand").setAttribute("aria-pressed", String(!walk));
   text(
     "title",
-    walk ? "目标速度乘以时间，为什么和实际位移不同？" : "看起来站稳了，三秒后还站得住吗？",
+    walk
+      ? "目标速度乘以时间，为什么和实际位移不同？"
+      : "看起来站稳了，三秒后还站得住吗？",
   );
   text(
     "intro",
@@ -111,11 +119,13 @@ function selectMode(which) {
         ["error", "位移差距"],
       ]
     : [
-        ["z", "骨盆高度"],
+        ["z", "基座高度"],
         ["knee", "左膝角度"],
         ["torque", "左膝力矩"],
       ];
-  $("metric").replaceChildren(...metrics.map(([k, name]) => new Option(name, k)));
+  $("metric").replaceChildren(
+    ...metrics.map(([k, name]) => new Option(name, k)),
+  );
   $("options").replaceChildren();
   const group = walk ? samples.walks : samples.stands;
   group.forEach((trial, i) => {
@@ -136,7 +146,9 @@ function choose(index, initial = false) {
   active[mode] = index;
   const walk = mode === "walk";
   run = (walk ? samples.walks : samples.stands)[index];
-  [...$("options").children].forEach((b, i) => b.setAttribute("aria-pressed", String(i === index)));
+  [...$("options").children].forEach((b, i) =>
+    b.setAttribute("aria-pressed", String(i === index)),
+  );
   frame.max = run.time.length - 1;
   if (initial) frame.value = frame.max;
   text("event", !walk && run.fell_at !== null ? "跌倒时刻" : "中点");
@@ -146,9 +158,21 @@ function choose(index, initial = false) {
 function series() {
   const key = $("metric").value;
   if (key === "x")
-    return [run.time.map((t) => run.speed * t), run.x, "m", "理想位移", "实际 X 位移"];
+    return [
+      run.time.map((t) => run.speed * t),
+      run.x,
+      "m",
+      "理想位移",
+      "实际 X 位移",
+    ];
   if (key === "speed")
-    return [run.time.map(() => run.speed), run.body_vx, "m/s", "目标速度", "机身前向速度"];
+    return [
+      run.time.map(() => run.speed),
+      run.body_vx,
+      "m/s",
+      "目标速度",
+      "机身前向速度",
+    ];
   if (key === "error")
     return [
       run.time.map(() => 0),
@@ -180,7 +204,7 @@ function draw() {
     value("实际 X 位移", run.x[i], "m");
     value("机身前向速度", run.body_vx[i], "m/s");
   } else {
-    value("骨盆高度", run.z[i], "m");
+    value("基座高度", run.z[i], "m");
     value("左膝角度", run.knee[i], "rad");
     value("左膝力矩", run.torque[i], "N·m");
   }
@@ -200,7 +224,8 @@ function draw() {
     max = Math.max(0, ...ref, ...real);
   const step = Math.max(0.002, (max - min) / 4),
     scale = 10 ** Math.floor(Math.log10(step));
-  const inc = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10].find((k) => k * scale >= step) * scale;
+  const inc =
+    [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10].find((k) => k * scale >= step) * scale;
   const low = Math.floor(min / inc) * inc,
     high = Math.max(Math.ceil(max / inc) * inc, low + inc);
   const x = (s) => left + (s / run.time.at(-1)) * (right - left);
@@ -268,6 +293,7 @@ $("event").onclick = () => jump(run.fell_at ?? run.time.at(-1) / 2);
 $("last").onclick = () => jump(run.time.at(-1));
 $("metric").onchange = draw;
 frame.oninput = draw;
-chart.onclick = (e) => jump(((e.offsetX - 49) / (chart.clientWidth - 61)) * run.time.at(-1));
+chart.onclick = (e) =>
+  jump(((e.offsetX - 49) / (chart.clientWidth - 61)) * run.time.at(-1));
 window.addEventListener("resize", draw);
 selectMode(location.hash === "#stand" ? "stand" : "walk");

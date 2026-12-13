@@ -12,6 +12,8 @@ from queue import Empty, SimpleQueue
 
 import numpy as np
 
+from robots import add_robot
+
 from . import trained
 from .render import aim, video
 from .robot import STOP, Robot
@@ -19,7 +21,8 @@ from .trace import Sampler
 
 
 def experiment(args):
-    robot = Robot(args.model_file)
+    robot = Robot(args.model_file, robot=args.robot)
+    print(f"{robot.spec.label} · {len(robot.names)} 轴 · MuJoCo")
     velocity = robot.policy.command((args.speed, args.lateral, args.yaw))
     steps = round(args.seconds / robot.dt)
     with ExitStack() as stack:
@@ -37,11 +40,13 @@ def experiment(args):
             else f"目标速度 vx={velocity[0]:.2f} m/s，vy={velocity[1]:.2f} m/s，转向 {velocity[2]:.2f} rad/s"
         )
         min_z = robot.data.qpos[2]
+        fell = False
         speeds = []
         for i in range(steps):
             robot.step(STOP if args.passive else velocity, active=not args.passive)
             d = robot.data
             min_z = min(min_z, d.qpos[2])
+            fell = fell or robot.fallen
             speeds.append(robot.velocity[0])
             if writer:
                 writer.writerow(sampler.sample(active=not args.passive))
@@ -49,7 +54,7 @@ def experiment(args):
                 frame()
         x, y = robot.data.qpos[:2]
         print(
-            f"仿真 {d.time:.2f} s  |  位移 x={x:.3f} m, y={y:.3f} m  |  最低骨盆高度 {min_z:.3f} m"
+            f"仿真 {d.time:.2f} s  |  位移 x={x:.3f} m, y={y:.3f} m  |  最低基座高度 {min_z:.3f} m"
         )
         print(
             f"机身前向平均速度 {np.mean(speeds):.3f} m/s  |  结束时{'倒地' if robot.fallen else '直立'}"
@@ -57,7 +62,7 @@ def experiment(args):
         for path in [args.csv, args.video]:
             if path:
                 print(f"已保存 {path}")
-        if not args.passive and min_z < 0.48:
+        if not args.passive and fell:
             raise SystemExit("检测到跌倒，试试减小目标速度。")
 
 
@@ -83,15 +88,16 @@ def passive_view(robot, keys):
 
 
 def viewer(args):
-    robot = Robot(args.model_file)
+    robot = Robot(args.model_file, robot=args.robot)
     keys = SimpleQueue()
+    print(f"{robot.spec.label} · {len(robot.names)} 轴 · MuJoCo")
     velocity = robot.policy.command((args.speed, args.lateral, args.yaw))
     print("W/S 前进/后退，A/D 侧移，Q/E 转向，X 站定，R 重置。拖动鼠标旋转，滚轮缩放。")
     commands = {
         "W": (0.55, 0, 0),
-        "S": (-0.35, 0, 0),
-        "A": (0, 0.28, 0),
-        "D": (0, -0.28, 0),
+        "S": (robot.spec.reverse, 0, 0),
+        "A": (0, robot.spec.strafe, 0),
+        "D": (0, -robot.spec.strafe, 0),
         "Q": (0.4, 0, 0.2),
         "E": (0.4, 0, -0.2),
         "X": STOP,
@@ -127,13 +133,14 @@ def viewer(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["walk", "view"])
-    parser.add_argument("--speed", type=float, default=0.5, help="前向 m/s，范围 -0.5 到 1.0")
-    parser.add_argument("--lateral", type=float, default=0, help="向左 m/s，范围 -0.3 到 0.3")
-    parser.add_argument("--yaw", type=float, default=0, help="左转 rad/s，范围 -0.2 到 0.2")
+    parser.add_argument("--speed", type=float, default=0.5, help="前向 m/s")
+    parser.add_argument("--lateral", type=float, default=0, help="向左 m/s")
+    parser.add_argument("--yaw", type=float, default=0, help="左转 rad/s")
     parser.add_argument("--seconds", type=float, help="仿真时长，步长 0.02 s")
     parser.add_argument("--csv", type=Path, help="导出 50 Hz 数据（walk）")
     parser.add_argument("--video", type=Path, help="导出 MP4（walk）")
     parser.add_argument("--passive", action="store_true", help="撤去控制作对照（walk）")
+    add_robot(parser)
     trained.attach(parser)
     args = parser.parse_args()
     args.model_file = trained.select(parser, args)
@@ -151,6 +158,8 @@ def main():
             experiment(args)
     except FileExistsError as exc:
         parser.error(f"{exc} 请换一个新的输出文件名。")
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":

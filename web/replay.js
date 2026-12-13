@@ -3,7 +3,8 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const offline = $("record") !== null;
-  const pose = G1Pose();
+  const pose = HumanoidPose();
+  const robot = document.documentElement.dataset.robot;
   const chart = $("signals");
   const colors = ["#077b60", "#bc641e", "#5c61b1"];
   let data,
@@ -15,10 +16,12 @@
     animation,
     epoch = 0;
   let graph, x0, x1;
-  const fmt = (v, n = 3) => (v == null ? "—" : (Math.abs(v) < 0.5 * 10 ** -n ? 0 : v).toFixed(n));
+  const fmt = (v, n = 3) =>
+    v == null ? "—" : (Math.abs(v) < 0.5 * 10 ** -n ? 0 : v).toFixed(n);
   function jointLabel(name) {
     const parts = name.replace(/_joint$/, "").split("_");
     const words = {
+      aahead: "头部",
       left: "左",
       right: "右",
       hip: "髋",
@@ -35,6 +38,7 @@
     return parts.map((p) => words[p] || p).join("");
   }
   function group(name) {
+    if (name.startsWith("aahead")) return "头部";
     if (name.startsWith("waist")) return "腰部";
     const side = name.startsWith("left") ? "左" : "右";
     return side + (/hip|knee|ankle/.test(name) ? "腿" : "臂");
@@ -59,7 +63,8 @@
   function inspect() {
     pause();
     const f = data.frames[index];
-    $("allTitle").textContent = "29 轴读数  ·  " + fmt(f.t, 2) + " s";
+    $("allTitle").textContent =
+      data.names.length + " 轴读数  ·  " + fmt(f.t, 2) + " s";
     $("rows").replaceChildren();
     $("headTarget").hidden = $("headEffort").hidden = data.version === 1;
     data.names.forEach((name, i) => {
@@ -101,7 +106,9 @@
     const loaded = (f) => f.feet[side] > data.limit;
     const off = !frames[0].feet
       ? -1
-      : frames.findIndex((f, i) => i > 0 && loaded(frames[i - 1]) && !loaded(f));
+      : frames.findIndex(
+          (f, i) => i > 0 && loaded(frames[i - 1]) && !loaded(f),
+        );
     const on = off < 0 ? -1 : frames.findIndex((f, i) => i > off && loaded(f));
     for (const [id, n, text] of [
       ["off", off, "卸载"],
@@ -129,15 +136,21 @@
           ? "选择「中断」和「零速」，观察当时的机身速度。反馈在「恢复」时重新发布，控制器应保持零速。延迟按墙钟计算，时间轴按仿真时间显示。"
           : "比较「零速」和「判定」两帧。前者是仿真收到停车指令的时刻，后者是节点评估终点的时刻。两次前向读数之差就是停车期间继续移动的距离。";
     } else if (data.version === 1) {
-      $("exercise").textContent = "对比第 1 秒和末帧的世界 X。用「全部 29 轴」查看两膝的弯曲角度。";
+      $("exercise").textContent =
+        "对比第 1 秒和末帧的世界 X。用「全部 " +
+        data.names.length +
+        " 轴」查看两膝的弯曲角度。";
     } else if (data.fall != null && frames[0].active) {
       $("exercise").textContent =
-        "点「首次跌倒」，用左方向键回退几帧。骨盆高度低于 0.48 m，或机身向上轴的竖直分量小于 0.5，就判定为跌倒。对照目标角与实测角，看看偏差何时开始变大。";
+        "点「首次跌倒」，用左方向键回退几帧。基座高度低于 " +
+        data.layout.fallHeight.toFixed(2) +
+        " m，或机身向上轴的竖直分量小于 0.5，就判定为跌倒。对照目标角与实测角，看看偏差何时开始变大。";
     } else if (!frames[0].feet) {
-      $("exercise").textContent = "对比目标角与实测角，观察力矩如何随跟踪误差变化。";
+      $("exercise").textContent =
+        "对比目标角与实测角，观察力矩如何随跟踪误差变化。";
     } else if (!frames[0].active) {
       $("exercise").textContent =
-        "拖到 0.32 s 附近，观察骨盆高度。电机力矩始终为零，为什么脚下仍可能出现接触力？";
+        "拖到首次跌倒的前后几帧，观察基座高度。电机力矩始终为零，为什么脚下仍可能出现接触力？";
     } else if (off >= 0 && on >= 0) {
       $("exercise").textContent =
         "点「" +
@@ -179,7 +192,10 @@
     c.lineWidth = 1;
     c.textAlign = "center";
     c.fillStyle = "#58736f";
-    let intervals = Math.min(n - 1, Math.max(2, Math.min(6, Math.floor(w / 78))));
+    let intervals = Math.min(
+      n - 1,
+      Math.max(2, Math.min(6, Math.floor(w / 78))),
+    );
     // 尽量让坐标轴落在整秒或整分秒。首帧始终在 0.02 s。
     for (let k = intervals; k >= 3; k--) {
       if (n % k === 0) {
@@ -191,7 +207,11 @@
       const i = j === 0 ? 0 : Math.max(j, Math.round((j * n) / intervals) - 1);
       const time = frames[i].t;
       const label = Number(time.toFixed(2)) + "s";
-      c.fillText(label, Math.min(w - c.measureText(label).width / 2, x(i)), h - 3);
+      c.fillText(
+        label,
+        Math.min(w - c.measureText(label).width / 2, x(i)),
+        h - 3,
+      );
       c.fillStyle = "#ebf0ef";
       c.fillRect(x(i), 8, 1, axis - 2);
       c.fillStyle = "#58736f";
@@ -205,7 +225,10 @@
           low = Math.min(low, v);
           high = Math.max(high, v);
         }
-      const pad = Math.max((high - low) * 0.1, base === bottom && signals ? 0.1 : 0.005);
+      const pad = Math.max(
+        (high - low) * 0.1,
+        base === bottom && signals ? 0.1 : 0.005,
+      );
       low -= pad;
       high += pad;
       const y = (v) => top + ((base - top) * (high - v)) / (high - low);
@@ -214,7 +237,11 @@
         c.fillStyle = "#e2ebe8";
         c.fillRect(x0, y(value), x1 - x0, 1);
         c.fillStyle = "#5e746f";
-        c.fillText(fmt(value, high - low < 0.1 ? 3 : high - low < 5 ? 2 : 1), x0 - 7, y(value) + 4);
+        c.fillText(
+          fmt(value, high - low < 0.1 ? 3 : high - low < 5 ? 2 : 1),
+          x0 - 7,
+          y(value) + 4,
+        );
       }
       if (low < 0 && high > 0) {
         c.fillStyle = "#b7cbc6";
@@ -244,11 +271,19 @@
     lane(12, first, [
       { values: frames.map((f) => f.q[joint]), color: colors[0] },
       ...(signals
-        ? [{ values: frames.map((f) => f.target?.[joint]), color: colors[1], dash: true }]
+        ? [
+            {
+              values: frames.map((f) => f.target?.[joint]),
+              color: colors[1],
+              dash: true,
+            },
+          ]
         : []),
     ]);
     if (signals) {
-      lane(first + 22, bottom, [{ values: frames.map((f) => f.effort[joint]), color: colors[2] }]);
+      lane(first + 22, bottom, [
+        { values: frames.map((f) => f.effort[joint]), color: colors[2] },
+      ]);
     }
     if (frames[0].feet) {
       for (let side = 0; side < 2; side++) {
@@ -310,7 +345,9 @@
     };
     $("goalState").textContent = loss
       ? "反馈中断 · " +
-        (m.zero_delay_s == null ? "未收到零指令" : fmt(m.zero_delay_s, 3) + " s 后收到零速")
+        (m.zero_delay_s == null
+          ? "未收到零指令"
+          : fmt(m.zero_delay_s, 3) + " s 后收到零速")
       : "终点误差 " +
         fmt(100 * m.error_m, 2) +
         " cm · " +
@@ -318,7 +355,9 @@
     const times = { ...m.events_s };
     if (!loss && m.last_odom_s != null) times.judged = m.last_odom_s;
     $("events").replaceChildren();
-    for (const [name, time] of Object.entries(times).sort((a, b) => a[1] - b[1])) {
+    for (const [name, time] of Object.entries(times).sort(
+      (a, b) => a[1] - b[1],
+    )) {
       const n = data.frames.findIndex((f) => Math.abs(f.t - time) < 1e-6);
       if (n < 0) continue;
       const button = document.createElement("button");
@@ -343,7 +382,10 @@
     }
     $("progress").textContent = text + "　指令 " + fmt(f.cmd[0], 2) + " m/s";
     for (const button of $("events").children) {
-      button.setAttribute("aria-pressed", String(Number(button.dataset.tick) === index));
+      button.setAttribute(
+        "aria-pressed",
+        String(Number(button.dataset.tick) === index),
+      );
     }
   }
   function show(i) {
@@ -363,21 +405,26 @@
     if (f.feet) {
       const loaded = f.feet.map((n) => n > data.limit);
       for (const [side, id] of ["left", "right"].entries()) {
-        $(id).textContent = (side ? "右脚 " : "左脚 ") + fmt(f.feet[side], 1) + " N";
+        $(id).textContent =
+          (side ? "右脚 " : "左脚 ") + fmt(f.feet[side], 1) + " N";
         $(id).classList.toggle("loaded", loaded[side]);
       }
-      $("phase").textContent = ["双脚未达阈值", "左脚受力", "右脚受力", "双脚受力"][
-        Number(loaded[0]) + 2 * Number(loaded[1])
-      ];
+      $("phase").textContent = [
+        "双脚未达阈值",
+        "左脚受力",
+        "右脚受力",
+        "双脚受力",
+      ][Number(loaded[0]) + 2 * Number(loaded[1])];
     }
     for (const [n, id] of ["x", "y", "z", "vx"].entries()) {
       const label = document.createElement("small");
       label.textContent = n < 3 ? " m" : " m/s";
       $(id).replaceChildren(fmt(n < 3 ? f.position[n] : f.velocity[0]), label);
     }
-    const line = (title, v) => title + "   " + v.map((x) => fmt(x, 5)).join("   ");
+    const line = (title, v) =>
+      title + "   " + v.map((x) => fmt(x, 5)).join("   ");
     $("base").textContent = [
-      line("骨盆 XYZ (m)", f.position),
+      line("基座 XYZ (m)", f.position),
       ...(f.quat ? [line("朝向 wxyz", f.quat)] : []),
       line("机身线速度 (m/s)", f.velocity),
       line("指令 vx, vy (m/s), wz (rad/s)", f.cmd),
@@ -421,7 +468,9 @@
     seek(Math.round(((px - x0) / (x1 - x0)) * (data.frames.length - 1)));
   }
   async function get(path) {
-    const response = await fetch("/api/replay/" + encodeURIComponent(path));
+    const response = await fetch(
+      "/api/replay/" + encodeURIComponent(path) + "?robot=" + robot,
+    );
     const record = await response.json();
     if (!response.ok) throw Error(record.error || "数据读取失败");
     return record;
@@ -439,11 +488,18 @@
     $("notice").className = "";
     $("notice").textContent = "正在读取姿态和关节记录…";
     try {
-      const record = offline ? JSON.parse($("record").textContent) : await get(which);
+      const record = offline
+        ? JSON.parse($("record").textContent)
+        : await get(which);
       if (request !== epoch) return;
       if (record.poses && !model)
-        model = offline ? JSON.parse($("model").textContent) : await get("model");
+        model = offline
+          ? JSON.parse($("model").textContent)
+          : await get("model");
       if (request !== epoch) return;
+      if (record.robot !== robot || (record.poses && model.robot !== robot)) {
+        throw Error("姿态与显示模型的机型不匹配");
+      }
       key = which;
       data = record;
       joint = data.joint;
@@ -462,7 +518,10 @@
             ? "变速指令"
             : "前向 " + fmt(f.cmd[0], 2) + " m/s");
       const menu = $("archive");
-      if (which.startsWith("stress-") && !Array.from(menu.options).some((o) => o.value === which)) {
+      if (
+        which.startsWith("stress-") &&
+        !Array.from(menu.options).some((o) => o.value === which)
+      ) {
         menu.add(new Option(data.title, which));
         menu.disabled = false;
       }
@@ -477,9 +536,15 @@
       const legacy = data.version === 1;
       const backend = f.backend;
       $("engine").textContent =
-        backend === "physx" ? "独立 PhysX" : backend === "newton" ? "Newton / MJWarp" : "MuJoCo";
-      for (const id of ["targetCol", "effortCol", "license"]) $(id).hidden = legacy;
-      for (const id of ["method", "controlNote", "feet"]) $(id).hidden = !f.feet;
+        backend === "physx"
+          ? "独立 PhysX"
+          : backend === "newton"
+            ? "Newton / MJWarp"
+            : "MuJoCo";
+      for (const id of ["targetCol", "effortCol", "license"])
+        $(id).hidden = legacy;
+      for (const id of ["method", "controlNote", "feet"])
+        $(id).hidden = !f.feet;
       $("noForces").hidden = $("labMethod").hidden = !backend;
       chart.setAttribute(
         "aria-label",
@@ -500,7 +565,8 @@
       missionPanel();
       fillJoints();
       selectJoint(joint);
-      if (!offline && location.hash !== "#" + which) history.replaceState(null, "", "#" + which);
+      if (!offline && location.hash !== "#" + which)
+        history.replaceState(null, "", "#" + which);
     } catch (exc) {
       if (request === epoch) error(exc);
     }
@@ -514,27 +580,35 @@
     const menu = $("archive");
     menu.options[0].textContent = entries.length
       ? "本地归档（" + entries.length + "）"
-      : "暂无归档 · 先运行 ./sim record walk";
+      : "暂无归档 · ./sim record walk --robot " + robot;
     menu.disabled = !entries.length;
-    for (const { key, label } of entries) menu.add(new Option(label + "　" + key, key));
+    for (const { key, label } of entries)
+      menu.add(new Option(label + "　" + key, key));
     $("sources").hidden = false;
     menu.onchange = () => load(menu.value || "walk");
     const samples = [...document.querySelectorAll("[data-key]")];
     for (const item of samples) item.onclick = () => load(item.dataset.key);
-    const keys = new Set([...entries.map((e) => e.key), ...samples.map((b) => b.dataset.key)]);
+    const keys = new Set([
+      ...entries.map((e) => e.key),
+      ...samples.map((b) => b.dataset.key),
+    ]);
     function fromURL() {
       const wanted = location.hash.slice(1);
       if (
         wanted &&
         !keys.has(wanted) &&
-        !/^stress-[a-z0-9]+-(student|expert)(-\d{8}-\d{6}-[a-f0-9]{6})?$/.test(wanted)
+        !/^stress-[a-z0-9]+-(student|expert)(-\d{8}-\d{6}-[a-f0-9]{6})?$/.test(
+          wanted,
+        )
       ) {
         pause();
         epoch++;
         $("content").hidden = true;
         return error(new Error("找不到该记录，请从本地归档或样例中选择。"));
       }
-      return load(wanted || entries.find((e) => e.key.includes("-walk-"))?.key || "walk");
+      return load(
+        wanted || entries.find((e) => e.key.includes("-walk-"))?.key || "walk",
+      );
     }
     window.addEventListener("hashchange", fromURL);
     await fromURL();
@@ -565,7 +639,15 @@
     if (document.hidden) pause();
   });
   document.addEventListener("keydown", (e) => {
-    if (!data || $("content").hidden || $("all").open || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (
+      !data ||
+      $("content").hidden ||
+      $("all").open ||
+      e.altKey ||
+      e.metaKey ||
+      e.ctrlKey
+    )
+      return;
     if (
       e.target.matches("input,select,textarea") ||
       (e.code === "Space" && e.target.matches("button,a"))

@@ -1,7 +1,7 @@
 "use strict";
 
 // MuJoCo 提供每个刚体的 xyz 与 wxyz。这里仅投影和着色，从不积分或预测缺失状态。
-const G1Pose = (() => {
+const HumanoidPose = (() => {
   const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -17,7 +17,8 @@ const G1Pose = (() => {
       const s = gl.createShader(type);
       gl.shaderSource(s, code);
       gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+        throw Error(gl.getShaderInfoLog(s));
       gl.attachShader(program, s);
       gl.deleteShader(s);
     }
@@ -97,7 +98,8 @@ const G1Pose = (() => {
     return (bodies, cam, focus) => {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      for (const field of ["origin", "right", "up", "eye"]) gl.uniform3fv(u[field], cam[field]);
+      for (const field of ["origin", "right", "up", "eye"])
+        gl.uniform3fv(u[field], cam[field]);
       gl.uniform2f(u.scale, (cam.px * 2) / cam.w, (cam.px * 2) / cam.h);
       for (const { id, dark, v, f } of parts) {
         const body = bodies[id];
@@ -116,7 +118,10 @@ const G1Pose = (() => {
 
   function size(canvas, w, h) {
     const ratio = Math.min(2, window.devicePixelRatio || 1);
-    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+    if (
+      canvas.width !== Math.round(w * ratio) ||
+      canvas.height !== Math.round(h * ratio)
+    ) {
       canvas.width = Math.round(w * ratio);
       canvas.height = Math.round(h * ratio);
     }
@@ -137,15 +142,23 @@ const G1Pose = (() => {
     c.lineWidth = width;
     c.stroke();
   }
-  function camera(bodies, w, h, yaw, pitch, zoom) {
+  function camera(bodies, w, h, yaw, pitch, zoom, layout) {
     const a = (yaw * Math.PI) / 180,
       e = (pitch * Math.PI) / 180;
     const right = [-Math.sin(a), Math.cos(a), 0],
-      up = [-Math.cos(a) * Math.sin(e), -Math.sin(a) * Math.sin(e), Math.cos(e)];
-    const eye = [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)];
+      up = [
+        -Math.cos(a) * Math.sin(e),
+        -Math.sin(a) * Math.sin(e),
+        Math.cos(e),
+      ];
+    const eye = [
+      Math.cos(a) * Math.cos(e),
+      Math.sin(a) * Math.cos(e),
+      Math.sin(e),
+    ];
     const [x, y, z] = bodies[0];
     const origin = [x, y, clamp(0.72 * z + 0.09, 0.18, 0.69)];
-    const fallen = z < 0.48;
+    const fallen = z < layout.fallHeight;
     const px = Math.min(h / 1.62, w / (fallen ? 1.95 : 1.25)) * zoom;
     function project(p) {
       const d = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]];
@@ -183,8 +196,8 @@ const G1Pose = (() => {
     }
     for (const [id, r] of [
       [0, 0.54],
-      [6, 0.21],
-      [12, 0.21],
+      [frame.ids[0], 0.21],
+      [frame.ids[1], 0.21],
     ]) {
       const [cx, cy] = project([b[id][0], b[id][1], 0]);
       c.save();
@@ -196,8 +209,12 @@ const G1Pose = (() => {
       shade.addColorStop(1, "#0e202400");
       c.fillStyle = shade;
       c.fillRect(-radius, -radius, radius * 2, radius * 2);
-      if (id !== 0 && frame.feet && frame.feet[id === 6 ? 0 : 1] > frame.limit) {
-        c.strokeStyle = id === 6 ? "#77e7c5" : "#82c6ff";
+      if (
+        id !== 0 &&
+        frame.feet &&
+        frame.feet[id === frame.ids[0] ? 0 : 1] > frame.limit
+      ) {
+        c.strokeStyle = id === frame.ids[0] ? "#77e7c5" : "#82c6ff";
         c.lineWidth = 1.8;
         c.beginPath();
         c.arc(0, 0, 0.155 * px, 0, 2 * Math.PI);
@@ -207,7 +224,7 @@ const G1Pose = (() => {
     }
   }
   // 无 WebGL 的浏览器仍然使用同一组刚体变换，显示可旋转的运动学骨架。
-  function skeleton(c, b, cam) {
+  function skeleton(c, b, cam, layout) {
     const { project, px } = cam;
     const local = (id, [dx, dy, dz]) => {
       const [x, y, z, w, i, j, k] = b[id];
@@ -226,21 +243,19 @@ const G1Pose = (() => {
         q = project(z);
       lines.push({ p, q, r, dark, depth: (p[2] + q[2]) / 2 });
     }
-    limb(b[0], b[15], 0.135, true);
-    limb(local(15, [0, 0, 0.075]), local(15, [0, 0, 0.23]), 0.21);
-    limb(local(15, [0, 0, 0.32]), local(15, [0, 0, 0.39]), 0.15, true);
-    for (const [leg, arm] of [
-      [1, 16],
-      [7, 23],
-    ]) {
-      limb(b[0], b[leg + 1], 0.11, true);
-      limb(b[leg + 1], b[leg + 3], 0.095);
-      limb(b[leg + 3], b[leg + 5], 0.078);
-      limb(local(leg + 5, [-0.05, 0, -0.012]), local(leg + 5, [0.115, 0, -0.012]), 0.056, true);
-      limb(local(15, [0, 0, 0.22]), b[arm + 1], 0.075);
-      limb(b[arm + 1], b[arm + 3], 0.067);
-      limb(b[arm + 3], b[arm + 6], 0.056);
-      limb(b[arm + 6], local(arm + 6, [0.105, 0, 0]), 0.05, true);
+    // 关节之外可能还有固定连接。按各自的刚体树绘制，不借用其他机型的编号。
+    layout.parents.forEach((parent, id) => {
+      if (parent < 0) return;
+      const root = parent === 0;
+      limb(b[parent], b[id], root ? 0.1 : 0.066, root);
+    });
+    for (const foot of layout.feet) {
+      limb(
+        local(foot, [-0.05, 0, -0.012]),
+        local(foot, [0.115, 0, -0.012]),
+        0.056,
+        true,
+      );
     }
     c.lineCap = "round";
     for (const { p, q, r, dark } of lines.sort((a, b) => a.depth - b.depth)) {
@@ -261,7 +276,8 @@ const G1Pose = (() => {
     const text = name;
     c.font = "600 13px system-ui";
     const length = c.measureText(text).width + 20;
-    const right = x < length + 70 || (x >= cam.w / 2 && x < cam.w - length - 70),
+    const right =
+        x < length + 70 || (x >= cam.w / 2 && x < cam.w - length - 70),
       sign = right ? 1 : -1;
     const tx = clamp(right ? x + 55 : x - 55 - length, 9, cam.w - length - 9);
     const ty = clamp(y - 35, 58, cam.h - 59);
@@ -321,8 +337,8 @@ const G1Pose = (() => {
     c.textAlign = "right";
     c.fillText("X →   Y ↑", w - 18, h - 19);
   }
-  return function createPose() {
-    const $ = (id) => document.getElementById(id);
+  return function createPose(prefix = "") {
+    const $ = (id) => document.getElementById(prefix + id);
     const viewport = $("viewport"),
       floor = $("floor"),
       mesh = $("mesh"),
@@ -337,7 +353,12 @@ const G1Pose = (() => {
       zoom = 1,
       yaw = -54,
       pitch = 15;
-    const angles = { angle: [-54, 15], side: [-90, 9], front: [0, 9], above: [-90, 78] };
+    const angles = {
+      angle: [-54, 15],
+      side: [-90, 9],
+      front: [0, 9],
+      above: [-90, 78],
+    };
     function draw() {
       if (!data) return;
       const w = viewport.clientWidth,
@@ -350,14 +371,22 @@ const G1Pose = (() => {
         return;
       }
       size(mesh, w, h);
-      const bodies = Array.from({ length: 30 }, (_, n) =>
-        poses.subarray(idx * 210 + n * 7, idx * 210 + n * 7 + 7),
-      );
-      const cam = camera(bodies, w, h, yaw, pitch, zoom);
-      ground(lower, bodies, cam, { feet: data.frames[idx].feet, limit: data.limit });
-      if (drawMesh) drawMesh(bodies, cam, joint + 1);
-      else skeleton(c, bodies, cam);
-      marker(c, cam, bodies[joint + 1], name);
+      const layout = data.layout;
+      const count = layout.parents.length;
+      const bodies = Array.from({ length: count }, (_, n) => {
+        const offset = (idx * count + n) * 7;
+        return poses.subarray(offset, offset + 7);
+      });
+      const focus = layout.jointBodies[joint];
+      const cam = camera(bodies, w, h, yaw, pitch, zoom, layout);
+      ground(lower, bodies, cam, {
+        feet: data.frames[idx].feet,
+        limit: data.limit,
+        ids: layout.feet,
+      });
+      if (drawMesh) drawMesh(bodies, cam, focus);
+      else skeleton(c, bodies, cam, layout);
+      if (name) marker(c, cam, bodies[focus], name);
     }
     function preset(key) {
       [yaw, pitch] = angles[key];
@@ -400,9 +429,18 @@ const G1Pose = (() => {
     });
     new ResizeObserver(draw).observe(viewport);
     return {
+      preset,
       load(record, model) {
         data = record;
         poses = record.poses ? new Float32Array(bytes(record.poses)) : null;
+        if (
+          poses &&
+          (model.robot !== record.robot ||
+            poses.length !==
+              record.frames.length * record.layout.parents.length * 7)
+        ) {
+          throw Error("模型与轨迹的刚体数量不符");
+        }
         if (poses && !drawMesh) {
           try {
             drawMesh = meshRenderer(mesh, model);
@@ -414,13 +452,15 @@ const G1Pose = (() => {
         $("view").hidden = $("reset").hidden = !poses;
         $("viewLabel").textContent = poses
           ? drawMesh
-            ? "G1   /   3D 姿态"
-            : "G1   /   运动学骨架"
+            ? record.robot.toUpperCase() + "   /   3D 姿态"
+            : record.robot.toUpperCase() + "   /   运动学骨架"
           : "世界坐标   /   XY 轨迹";
-        $("hint").textContent = poses ? "拖动旋转 · 滚轮缩放" : "旧版记录 · 缺少朝向";
+        $("hint").textContent = poses
+          ? "拖动旋转 · 滚轮缩放"
+          : "旧版记录 · 缺少朝向";
         top.setAttribute(
           "aria-label",
-          poses ? "拖动旋转姿态，滚轮缩放" : "骨盆在世界 XY 平面的轨迹",
+          poses ? "拖动旋转姿态，滚轮缩放" : "基座在世界 XY 平面的轨迹",
         );
       },
       show(index, focus, label) {

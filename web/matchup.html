@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>双机对照 · 人形机器人实验室</title>
+  <link rel="stylesheet" href="/matchup.css">
+</head>
+<body>
+  <header><div><b>人形机器人实验室</b><a href="/">返回实验台</a></div></header>
+  <main>
+    <div class="intro">
+      <div><h1>双机对照</h1><p>同一前向指令 · 各自的官方策略 · MuJoCo 同步回放</p></div>
+      <div id="speeds" role="group" aria-label="前向速度"></div>
+    </div>
+    <p id="loading" role="status">正在准备两款机型的网格与 50 Hz 采样…</p>
+    <noscript>请启用 JavaScript 查看同步回放。</noscript>
+    <div id="lab" hidden>
+      <section id="machines" aria-label="独立仿真，按物理时间对齐"></section>
+      <section class="timeline" aria-label="共同时间轴">
+        <div class="transport">
+          <button id="play">播放</button>
+          <output id="time" for="frame"></output>
+          <input id="frame" type="range" min="0" step="1" aria-label="两台机器人共用的时间轴">
+          <div class="jump">
+            <button id="previous" aria-label="上一帧">−1 帧</button>
+            <button id="next" aria-label="下一帧">+1 帧</button>
+            <button id="one">第 1 秒</button>
+            <button id="last">末帧</button>
+            <select id="rate" aria-label="播放倍率">
+              <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+            </select>
+          </div>
+        </div>
+        <div class="figure">
+          <h2>世界 X 位移 <small>m</small></h2>
+          <div id="legend"><span>参考位移</span></div>
+        </div>
+        <canvas id="paths" role="img" aria-label="两款机器人实测 X 位移与指令参考线"></canvas>
+        <p id="reading"></p>
+      </section>
+      <details>
+        <summary>实验方法与模型许可</summary>
+        <p>每档速度各运行 6 秒，从每款机型的默认站姿起步，每 20 毫秒记录一次。两套模拟器彼此独立，画面中的相机分别跟随各自的基座。横向位移为世界 Y，正数表示向左。左膝角是实测关节角，足底读数是每只脚与地面的法向力总和。</p>
+        <p>虚线按指令速度乘以时间绘制。实际位移同时受机身朝向、起步、步态、接触参数和策略影响。两台机器人的尺寸、动力学和控制器都不同，这些结果仅适用于本次仿真配置。</p>
+        <div id="licenses"></div>
+      </details>
+    </div>
+  </main>
+  <template id="machine">
+    <article>
+      <div class="heading"><h2 data-field="title"></h2><span data-field="spec"></span></div>
+      <div class="viewport" data-field="viewport">
+        <canvas data-field="floor" aria-hidden="true"></canvas>
+        <canvas data-field="mesh" aria-hidden="true"></canvas>
+        <canvas data-field="overlay" role="img" aria-label="拖动旋转姿态，滚轮缩放"></canvas>
+        <span data-field="viewLabel"></span>
+        <select data-field="view" aria-label="相机视角">
+          <option value="angle">斜前方</option><option value="side">侧面</option>
+          <option value="front">正面</option><option value="above">俯视</option>
+          <option value="custom" hidden>自由视角</option>
+        </select>
+        <span data-field="hint"></span><button data-field="reset">复位视角</button>
+      </div>
+      <div class="values">
+        <div>前进 X <strong data-field="x"></strong></div>
+        <div>侧移 Y <strong data-field="y"></strong></div>
+        <div>左膝 <strong data-field="knee"></strong></div>
+      </div>
+      <div class="loads"><span data-field="left"></span><span data-field="right"></span><b data-field="support"></b></div>
+    </article>
+  </template>
+  <script type="application/json" id="measurements">__MATCHUP__</script>
+  <script src="/pose.js"></script>
+  <script src="/matchup.js"></script>
+</body>
+</html>

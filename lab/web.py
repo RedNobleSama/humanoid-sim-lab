@@ -1,4 +1,4 @@
-"""本机 G1 控制台。可选 MuJoCo、独立 PhysX 或 Newton，网页复用同一套 29 轴显示模型。"""
+"""本地多机型控制台。每种机型的动力学、相机与控制状态相互独立。"""
 
 import argparse
 import asyncio
@@ -7,17 +7,18 @@ import os
 import time
 import webbrowser
 from collections import deque
-from contextlib import nullcontext, suppress
+from contextlib import AsyncExitStack, asynccontextmanager, nullcontext, suppress
 from pathlib import Path
 
 from aiohttp import WSMsgType, web
 from PIL import Image
 
 from isaac import regression
+from robots import ROBOTS, get_robot
 
-from . import backends, geometry, guide, replay, stresspage, study, trained
+from . import backends, geometry, guide, matchup, replay, stresspage, study, trained
 from .render import Camera, PoseDisplay
-from .robot import STOP
+from .robot import STOP, Robot
 from .ros import TIMEOUT, Bridge
 
 PUBLIC = Path(__file__).resolve().parents[1] / "web"
@@ -30,16 +31,17 @@ VIEWS = {
 
 
 class Session:
-    """一个服务器对应一台仿真机器人。多标签页共享状态。"""
+    """同一服务器的同一机型共享状态。独立后端与 ROS 2 会话固定机型。"""
 
     def __init__(self, robot, bridge=None):
         self.robot = robot
+        self.spec = getattr(robot, "spec", get_robot())
         self.bridge = bridge
         self.view = "angle"
         self.rate = 1.0
         self.revision = 0
         self.trace = deque(maxlen=301)
-        self.knees = [robot.names.index(side + "_knee_joint") for side in ("left", "right")]
+        self.knees = [robot.names.index(knee) for knee in self.spec.knees]
         self.reset()
 
     def capture(self):
@@ -123,6 +125,10 @@ class Session:
         r = self.robot
         return {
             "t": self.reading["time"],
+            "robot": self.spec.key,
+            "label": self.spec.label,
+            "axes": self.spec.axes,
+            "actions": self.spec.actions,
             "backend": r.backend,
             "startHeight": self.start_height,
             "policy": "student" if r.policy.model_file else "expert",
@@ -145,8 +151,10 @@ class Session:
 
 
 class Console:
-    def __init__(self, session):
+    def __init__(self, session, choices, default):
+        self.default = default
         self.sim = session
+        self.choices = choices
         self.clients = set()
         self.dirty = True
 
@@ -155,7 +163,21 @@ class Console:
             raise web.HTTPForbidden()
         ws = web.WebSocketResponse(max_msg_size=2048, heartbeat=15, compress=False)
         await ws.prepare(request)
-        await ws.send_json({"history": list(self.sim.trace)})
+        spec = self.sim.spec
+        await ws.send_json(
+            {
+                "history": list(self.sim.trace),
+                "profile": {
+                    "key": spec.key,
+                    "default": self.default,
+                    "choices": self.choices,
+                    "bounds": self.sim.robot.policy.bounds.tolist(),
+                    "knees": spec.knees,
+                    "reverse": spec.reverse,
+                    "strafe": spec.strafe,
+                },
+            }
+        )
         self.clients.add(ws)
         self.dirty = True
         try:
@@ -225,7 +247,8 @@ class Console:
         finally:
             camera.close()
 
-    async def cleanup(self, app):
+    @asynccontextmanager
+    async def running(self):
         # 宽图在窄窗口中只裁切地面两侧，保留完整头部与双脚。
         robot = self.sim.robot
         self.display = None if robot.backend == "mujoco" else PoseDisplay(robot.display_model)
@@ -238,7 +261,7 @@ class Console:
             with suppress(asyncio.CancelledError):
                 await task
 
-    async def shutdown(self, app):
+    async def shutdown(self):
         for ws in tuple(self.clients):
             await ws.close(code=1001, message=b"Simulation ended")
 
@@ -272,14 +295,14 @@ async def static(request):
                 text="最近的回归记录无法核对，请用 ./sim regress --verify 结果目录 检查。",
             )
         return web.Response(text=html, content_type="text/html")
-    if name == "replay":
-        return web.Response(text=replay.page(), content_type="text/html")
     if name in guide.PAGES:
         return web.Response(text=guide.page(name), content_type="text/html")
     if name not in {
         "index.html",
         "style.css",
         "app.js",
+        "matchup.css",
+        "matchup.js",
         "study.css",
         "study.js",
         "guide.css",
@@ -312,16 +335,93 @@ def make_app(session, port):
         )
         return resp
 
+    default = session.spec.key
+    can_switch = (
+        session.robot.backend == "mujoco"
+        and not session.bridge
+        and not session.robot.policy.model_file
+    )
+    choices = {
+        key: spec.label
+        for key, spec in ROBOTS.items()
+        if key == default or (can_switch and spec.ready())
+    }
+
+    def selected(request):
+        key = request.query.get("robot", default)
+        if key not in choices:
+            raise web.HTTPBadRequest(text="此会话未开放该机型。请核对 ./sim robots 和启动参数。")
+        return key
+
+    async def index(request):
+        selected(request)
+        return web.FileResponse(PUBLIC / "index.html")
+
+    async def profiles(request):
+        return web.json_response(
+            {
+                "default": default,
+                "robots": choices,
+                "backend": session.robot.backend,
+                "ros": bool(session.bridge),
+            }
+        )
+
+    # 用到另一机型时才分配相机和仿真实例。没有客户端时对应物理循环暂停。
+    consoles = {}
+    start_lock = asyncio.Lock()
+    running = AsyncExitStack()
+
+    async def lifespan(app):
+        async with running:
+            initial = Console(session, choices, default)
+            await running.enter_async_context(initial.running())
+            consoles[default] = initial
+            yield
+
+    async def shutdown(app):
+        for console in consoles.values():
+            await console.shutdown()
+
+    async def socket(request):
+        if request.headers.get("Origin") != f"http://{request.host}":
+            raise web.HTTPForbidden()
+        key = selected(request)
+        async with start_lock:
+            if key not in consoles:
+                try:
+                    extra = Console(Session(Robot(robot=key)), choices, default)
+                    await running.enter_async_context(extra.running())
+                except (OSError, ValueError) as exc:
+                    raise web.HTTPServiceUnavailable(text=str(exc)) from exc
+                consoles[key] = extra
+        return await consoles[key].socket(request)
+
+    async def replay_page(request):
+        return web.Response(text=replay.page(robot=selected(request)), content_type="text/html")
+
     # 首次请求在后台线程里采集，之后只读缓存。此实例与交互机器人完全分离。
     study_lock = asyncio.Lock()
-    study_page = None
+    study_pages = {}
 
     async def analysis(request):
-        nonlocal study_page
+        key = selected(request)
         async with study_lock:
-            if study_page is None:
-                study_page = await asyncio.to_thread(lambda: study.page(study.collect()))
-        return web.Response(text=study_page, content_type="text/html")
+            if key not in study_pages:
+                study_pages[key] = await asyncio.to_thread(lambda: study.page(study.collect(key)))
+        return web.Response(text=study_pages[key], content_type="text/html")
+
+    matched = None
+
+    async def matchup_page(request):
+        nonlocal matched
+        current = selected(request)
+        if not set(matchup.PAIR).issubset(choices):
+            raise web.HTTPBadRequest(text="请先执行 ./sim setup，再用 ./sim start 打开双机对照。")
+        async with study_lock:
+            if matched is None:
+                matched = await asyncio.to_thread(matchup.collect)
+        return web.Response(text=matchup.page(matched, origin=current), content_type="text/html")
 
     replay_lock = asyncio.Lock()
 
@@ -329,13 +429,14 @@ def make_app(session, port):
         if request.headers.get("Origin") not in (None, f"http://{request.host}"):
             raise web.HTTPForbidden()
         key = request.match_info["key"]
+        robot = selected(request)
 
         def output():
             if key == "catalog":
-                return replay.encode(replay.catalog())
+                return replay.encode(replay.catalog(robot))
             if key == "model":
-                return replay.encode(geometry.meshes())
-            return replay.encode(replay.for_web(key))
+                return replay.encode(geometry.meshes(robot))
+            return replay.encode(replay.for_web(key, robot))
 
         try:
             async with replay_lock:
@@ -350,13 +451,16 @@ def make_app(session, port):
             return web.json_response({"error": msg}, status=400)
 
     app = web.Application(middlewares=[local])
-    console = Console(session)
-    app.router.add_get("/ws", console.socket)
+    app.router.add_get("/", index)
+    app.router.add_get("/api/robots", profiles)
+    app.router.add_get("/ws", socket)
+    app.router.add_get("/replay", replay_page)
     app.router.add_get("/study", analysis)
+    app.router.add_get("/matchup", matchup_page)
     app.router.add_get("/api/replay/{key}", playback)
     app.router.add_get("/{name:.*}", static)
-    app.cleanup_ctx.append(console.cleanup)
-    app.on_shutdown.append(console.shutdown)
+    app.cleanup_ctx.append(lifespan)
+    app.on_shutdown.append(shutdown)
     return app
 
 
@@ -372,14 +476,14 @@ def main():
     args = parser.parse_args()
     if args.headless and not args.ros:
         parser.error("--headless 请配合 ./sim ros 使用")
-    default_port = {"mujoco": 8929, "physx": 8934, "newton": 8935}[args.backend]
+    default_port = get_robot(args.robot).web_port(args.backend)
     port = args.port if args.port is not None else (8930 if args.ros else default_port)
     if not 1024 <= port <= 65535:
         parser.error("端口范围为 1024 至 65535")
     model = trained.select(parser, args)
     with (
-        backends.simulation(args.backend, model) as robot,
-        Bridge() if args.ros else nullcontext() as bridge,
+        backends.simulation(args.backend, model, robot=args.robot) as robot,
+        Bridge(robot=args.robot) if args.ros else nullcontext() as bridge,
     ):
         session = Session(robot, bridge)
         if bridge:
@@ -396,7 +500,10 @@ def main():
         url = f"http://127.0.0.1:{port}/"
 
         def ready(_):
-            print(f"G1 实验室 · {robot.backend}   {url}   在本终端按 Ctrl+C 退出。", flush=True)
+            print(
+                f"{robot.spec.label} 实验室 · {robot.backend}   {url}   在本终端按 Ctrl+C 退出。",
+                flush=True,
+            )
             if not args.no_open and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
                 webbrowser.open(url)
 

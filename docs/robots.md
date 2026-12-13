@@ -1,0 +1,106 @@
+# 机型手册
+
+**先选机型，再选实验。** 用 `./sim robots` 查看本地清单。省略 `--robot` 默认使用宇树 G1，已有的脚本和归档仍可使用。全部控制指令仅发送给本地仿真。
+
+[在第十一课完成第一次双机实验](lessons.md#lesson-11) · [开发记录](development.md) · [下一个机型的接入计划](roadmap.md)
+
+## 两台机器人有哪些区别
+
+| 项目 | 宇树 G1 | 加速进化 T1 |
+| --- | --- | --- |
+| 命令参数 | `--robot g1` | `--robot t1` |
+| 接入的模型 | 29 轴，浮动骨盆 | 23 轴，串联踝，浮动躯干 |
+| 速度策略 | ONNX，480 维输入，29 维动作 | 官方 TorchScript 权重，720 维输入，21 维动作 |
+| 历史 | 按观测分组，每组保留 5 帧 | 每帧 72 个数，保留 10 帧，起始缺帧补零 |
+| ROS 2 基座与左膝 | `pelvis`、`left_knee_joint` | `trunk`、`left_knee_pitch_joint` |
+| 单步控制 / 物理计算 | 20 ms / 2 ms | 20 ms / 2 ms |
+| 复位时基座高度 | 0.793 m | 0.680 m |
+| 跌倒高度线 | 0.48 m | 0.41 m |
+| MuJoCo / PhysX / Newton 端口 | 8929 / 8934 / 8935 | 8936 / 8937 / 8938 |
+| 本地训练学生策略、扰动与批量回归 | 已接入 | 待开发 |
+
+跌倒条件还包括机身向上轴的竖直分量低于 0.5。两个基座原点不同，直接比较高度无法说明哪台机器人更高。上述轴数仅指本项目选用的模型版本。
+
+**T1 为何有 23 个电机，却只有 21 个动作？** 头部偏航和俯仰两轴由位置控制保持零位。策略控制双臂、腰和双腿。动作先按名称映射到模型里的关节，再算目标角和力矩。以从 0 开始的编号看，左髋俯仰 `left_hip_pitch_joint` 在 T1 网络里排第 5，在电机列表里排第 11，左膝则是第 15 和第 14。把动作直接按下标抄到电机数组会让不同部位动起来。
+
+## 启动与切换
+
+首次在项目根目录执行以下命令。已经运行新版实验台时可以直接点顶部的机型名称。
+
+```bash
+./sim robots
+./sim setup
+./sim check
+./sim start --robot t1
+```
+
+- [T1 默认入口](http://127.0.0.1:8936/)与 [G1 默认入口](http://127.0.0.1:8929/) 分别对应两种启动命令。只开一个 MuJoCo 官方策略服务也能切换两款已安装的机型。安装第二款机型后，请重启服务刷新列表。
+- 每个服务为每款机型保存各自的状态。同一服务、同一机型的标签页共享控制。没有浏览器连接且未启用 ROS 2 时，仿真暂停。服务重启会重置内存中的状态，已导出的文件仍在。
+- 前台用 Ctrl+C 退出。后台用 `./sim serve --robot t1` 与 `./sim stop --robot t1`。停止时选启动服务时的默认机型。后台服务不随开机自启。
+- 只下载 T1 时用 `./sim setup --robot t1` 和 `./sim check --robot t1`。这时可以练习单机，双机对照需要再执行 `./sim setup --robot g1`。`./sim doctor` 仍会列出缺少的可选组件和另一款机型。
+- `./sim start --backend physx --robot t1`、`./sim ros --robot t1` 和 G1 学生策略会话固定所选机型。切换时退出该会话并带新参数启动。
+
+## 先问一个可测量的问题
+
+**相同速度指令下，两款机型会走到同一位置吗？** 在[双机对照](http://127.0.0.1:8936/matchup)选择 0.50 m/s，拖到 1.00 s 和 6.00 s。两台机器人独立仿真，按时间对齐显示。图上的参考线是指令乘以时间，各自的实线是世界坐标 X 位移。如何读图见[第十一课](lessons.md#lesson-11)。
+
+```bash
+./sim lesson --robot t1
+./sim matchup --csv runs/pair.csv --html runs/pair.html
+./sim study --robot t1 --csv runs/t1-study.csv --html runs/t1-study.html
+./sim walk --robot t1 --speed 0.5 --csv runs/t1.csv --video runs/t1.mp4
+./sim replay runs/t1.csv --at 1 --joint left_hip_pitch_joint --html runs/t1-hip.html
+```
+
+`matchup` 改变机型和配套策略，物理引擎固定为 MuJoCo。默认共三档速度，每档每台 300 帧，CSV 有 1,800 条采样。`--speed 0.5` 可以单独指定一档。`study` 固定一个机型，改变指令、位置增益或是否给电机施力。`walk` 保存每个关节的目标角、实测角、力矩与足底受力。仅 `walk` 和 `ros-goal` 的逐帧 CSV 用于 `replay`。视频导出需要 EGL、FFmpeg 和 libx264，无图形界面可去掉 `--video`。每次导出请换用新文件名。
+
+## 可复测的实验记录
+
+```bash
+./sim record walk --robot t1 --speed 0.5
+./sim replay latest --robot t1 --at 1 --joint left_hip_pitch_joint
+./sim repeat latest
+./sim records
+```
+
+`replay latest --robot t1` 选择最新的 T1 行走，`repeat latest` 选择最新的任意实验。多项实验交错时，建议用 `records` 列出的完整编号代替 `latest`。`record study` 和 `record compare` 也能选机型。记录包含机型、参数、Git 版本、代码与资源摘要，保存在 `runs/experiments/`。
+
+旧版 G1 清单没有机型字段时按 G1 读取。单独打开 CSV 时按完整关节表头识别，顺序不符、混用物理后端或机型不符都会报错。旧 v1 仅显示原有读数，v2 含 MuJoCo 足底接触力，v3 是独立后端的姿态、位置目标和力矩，未采集足底力。
+
+## 保持 T1 和策略不变，换物理后端
+
+```bash
+./sim setup-lab
+.local/isaac-venv/bin/python -m isaac.verify_t1
+./sim compare --robot t1 --backend physx --html runs/t1-physx.html
+./sim compare --robot t1 --backend newton --html runs/t1-newton.html
+./sim start --robot t1 --backend physx
+```
+
+`compare` 在 MuJoCo 和所选的 Isaac Lab 独立后端分别计算动力学，各自用自己的反馈闭环。T1 在运行时用[转换代码](../isaac/booster.py)将锁定的 MJCF 转为临时 USD，保留运动刚体、碰撞形状、惯量和关节限位。保留 `trunk` 为根，省略零质量、没有碰撞的固定相机坐标系。未启用自碰撞，材质和碰撞求解仍有差异。Newton 这里采用 MJWarp 求解器，结果与原生 MuJoCo 接近时，还应查看 PhysX 的对照。
+
+显示层只用 MuJoCo 网格还原状态。独立后端的加速度通过相邻帧速度差和重力估算，不提供足底压力。以上实验可在 CPU 完成，完整的 [Isaac Sim、Kit 和 RTX 传感器](isaac-sim.md) 仍要另行验证。
+
+## 用同一个 ROS 2 节点前进 2 米
+
+```bash
+./sim setup-ros
+./sim ros-check --robot t1
+./sim ros-goal --robot t1 --distance 2 --html runs/t1-goal.html
+./sim ros-goal --robot t1 --check-loss
+./sim ros-goal --robot t1 --backend physx
+```
+
+需要本机 Docker。独立检查使用临时的 Jazzy 容器。交互模式在一个终端执行 `./sim ros --robot t1`，保持 [8930 实验台](http://127.0.0.1:8930/) 运行，在另一个终端执行 `./sim ros-goal --live --robot t1`。一台主机同一用户只开一个交互式 ROS 2 会话。指定机型与运行中的会话不符时会拒绝发指令。
+
+- `/cmd_vel` 接收机身前向、左向和左转的速度。`/joint_states`、`/clock`、`/odom`、`/imu/data`、`/tf` 提供同一仿真步的反馈。只发布 `odom` 到该机型基座的 TF。T1 的 MuJoCo 加速度计在加载时添加到原模型的 `imu` 站点，源文件不改动。
+- 2 m 目标以起步方向为准。T1 接近目标时的最低前向指令为 0.42 m/s，剩余 0.11 m 请求站定。G1 为 0.30 m/s 和 0.07 m。两者都按平面误差 8 cm 以内验收。
+- 行程计时用里程计的仿真时间。反馈超过 0.25 秒真实时间没有新帧，节点主动发布零速。桥接器还会让超过 0.5 秒的旧命令失效。`--check-loss` 会中断并恢复里程计，同时检查是否发生再次起步。
+
+## 代码入口与资源来源
+
+- [机型注册表](../robots/__init__.py) 和 [RobotSpec](../robots/spec.py) 定义基座、膝、足端、策略、端口与可用后端。[控制循环](../lab/robot.py) 统一处理时钟、复位、状态和传感器。[关节控制](../robots/control.py) 用目标角和速度计算 PD 力矩，实际限幅依据各自的 XML。
+- G1 使用 [Unitree 模型](https://github.com/unitreerobotics/unitree_mujoco/tree/1eb6642e3f3fdfb7fb13a9794fd6a2dd93ea0e7d/unitree_robots/g1) 与 [Unitree 部署策略](https://github.com/unitreerobotics/unitree_rl_lab/tree/4960b84732b0c2ec593dccbfe963fda1bcd7b1e3/deploy/robots/g1_29dof/config/policy/velocity/v0)。[摘要清单](../scripts/assets.lock.json) 对应 `.local/unitree/`。
+- T1 使用 Booster Robotics 的 [T1_23dof.xml 和网格](https://github.com/BoosterRobotics/booster_assets/tree/12a97516f57469078707afb587a5f84c1cb110d1/robots/T1)（BSD-3-Clause）与 [T1 部署参数和策略](https://github.com/BoosterRobotics/booster_deploy/tree/7bb1462e2ac742eba5c01659b815e2e99fbe617f/tasks/locomotion/robots/t1)（仓库为 Apache-2.0）。[T1 清单](../robots/booster_t1/assets.lock.json) 固定两份提交和文件 SHA-256。许可证随资源保存在 `.local/booster_t1/`。不同踝机构或位置伺服版本的模型需要重新适配。
+- [T1 控制器](../robots/booster_t1/policy.py) 参考上游[观测与推理流程](https://github.com/BoosterRobotics/booster_deploy/blob/7bb1462e2ac742eba5c01659b815e2e99fbe617f/tasks/locomotion/locomotion.py)。基础环境仅读取校验过的浮点张量，用 NumPy 做归一化和网络推理。可选的 [verify_t1](../isaac/verify_t1.py) 用 PyTorch 加载同一份锁定文件，在五组运动指令下逐帧核对动作并检查 USD。
+- 新机型接入先锁定资源和许可，检查初始姿态、关节顺序、单位、限位和碰撞，再接对应策略，最后验证记录、回放、ROS 2 与各物理后端。详见[开发计划](roadmap.md)。项目不会把本地模型、权重、日志或导出文件提交到 GitHub。

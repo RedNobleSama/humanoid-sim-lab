@@ -1,4 +1,4 @@
-"""在原生 MuJoCo 和 Isaac Lab 的 PhysX 或 Newton 中分别运行同一份 ONNX。
+"""在原生 MuJoCo 和 Isaac Lab 的 PhysX 或 Newton 中分别运行同一份行走策略。
 
 两路各自读取本路的物理反馈，相同的是策略、指令、控制周期、PD 和力矩限幅。
 USD 和 MJCF 并非完全相同的机器人资产。这里比较行为，不要求每一步重合。
@@ -11,13 +11,15 @@ from pathlib import Path
 
 from lab import trained
 from lab.robot import Robot
+from robots import add_robot
 
-from .drive import open_drive
 from .measure import pose
 from .report import write_report
 
 
 def rollout(steps, speed, reference, backend, *, turn=0.0, stop_on_fall=True):
+    from .drive import open_drive
+
     rows = []
     with open_drive(reference, backend) as drive:
         velocity = drive.policy.command((speed, 0.0, turn))
@@ -50,7 +52,7 @@ def compare(steps, speed, reference, backend):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "--backend",
         choices=("physx", "newton"),
@@ -61,16 +63,21 @@ def main():
     parser.add_argument("--seconds", type=float, default=6)
     parser.add_argument("--csv", type=Path)
     parser.add_argument("--html", type=Path, help="生成可离线查看的交互轨迹图")
+    add_robot(parser)
     trained.attach(parser)
     args = parser.parse_args()
-    if not -0.5 <= args.speed <= 1.0 or not math.isfinite(args.seconds) or args.seconds < 0.02:
-        parser.error("速度应在 [-0.5, 1]，时长至少 0.02 秒")
+    if not math.isfinite(args.seconds) or args.seconds < 0.02:
+        parser.error("时长至少 0.02 秒")
     for path in (args.csv, args.html):
         if path and path.exists():
             parser.error(f"{path} 已存在，请换个文件名")
     if args.csv and args.html and args.csv.resolve() == args.html.resolve():
         parser.error("CSV 和 HTML 需要不同的文件名")
-    reference = Robot(trained.select(parser, args))
+    reference = Robot(trained.select(parser, args), robot=args.robot)
+    lo, hi = reference.spec.limits[0]
+    if not lo <= args.speed <= hi:
+        parser.error(f"速度应在 [{lo}, {hi}]")
+    print(f"{reference.spec.label} · MuJoCo 与 {args.backend}")
     rows = compare(round(args.seconds / reference.dt), args.speed, reference, args.backend)
     _, mx, my, _, bx, by, _ = rows[-1]
     print(f"两路均未跌倒，末端 X 相差 {abs(mx - bx):.3f} m，Y 相差 {abs(my - by):.3f} m")
@@ -85,7 +92,7 @@ def main():
             writer.writerows(rows)
         print(f"已保存数据 {args.csv}")
     if args.html:
-        write_report(args.html, rows, args.speed, args.backend)
+        write_report(args.html, rows, args.speed, args.backend, robot=args.robot)
         print(f"用浏览器打开 {args.html} 可查看交互轨迹图。")
 
 

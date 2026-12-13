@@ -16,7 +16,7 @@ def aim(camera, robot, azimuth=125, elevation=-12, distance=2.08):
 
 
 class PoseDisplay:
-    """用 29 轴显示模型绘制另一物理后端的位姿，不调用 MuJoCo 的动力学积分。"""
+    """用当前机型的显示模型绘制另一物理后端的位姿，不调用 MuJoCo 的动力学积分。"""
 
     def __init__(self, model):
         self.model = model
@@ -33,6 +33,10 @@ class Camera:
     def __init__(self, robot, width=960, height=600):
         self.robot = robot
         self.width, self.height = width, height
+        # 使用统一的显示补光与远景颜色。此处只改渲染参数，不影响求解器。
+        robot.model.vis.headlight.ambient[:] = 0.30
+        robot.model.vis.headlight.diffuse[:] = 0.60
+        robot.model.vis.rgba.haze[:] = (0.15, 0.25, 0.35, 1)
         robot.model.vis.global_.offwidth = width
         robot.model.vis.global_.offheight = height
         self.cam = mj.MjvCamera()

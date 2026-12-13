@@ -1,6 +1,8 @@
 """Independent ROS 2 client. Verify both directions, including the command timeout."""
 
+import json
 import math
+import os
 import time
 
 import rclpy
@@ -13,7 +15,9 @@ from tf2_msgs.msg import TFMessage
 
 def main():
     rclpy.init()
-    node = rclpy.create_node("g1_check")
+    profile = json.loads(os.environ["HUMANOID_PROFILE"])
+    axes = profile["axes"]
+    node = rclpy.create_node(profile["key"] + "_check")
     pub = node.create_publisher(Twist, "/cmd_vel", 1)
     seen = {}
     topics = {
@@ -52,14 +56,14 @@ def main():
 
     def validate():
         joints = seen["/joint_states"]
-        assert len(set(joints.name)) == len(joints.name) == 29
-        assert "left_knee_joint" in joints.name
+        assert len(set(joints.name)) == len(joints.name) == axes
+        assert set(profile["knees"]).issubset(joints.name)
         for values in [joints.position, joints.velocity, joints.effort]:
-            assert len(values) == 29 and all(map(math.isfinite, values))
+            assert len(values) == axes and all(map(math.isfinite, values))
         assert any(abs(v) > 0.1 for v in joints.effort), "没有读到实际关节力矩"
         odom, imu, tf = seen["/odom"], seen["/imu/data"], seen["/tf"].transforms[0]
         assert tf.header.frame_id == odom.header.frame_id == "odom"
-        assert tf.child_frame_id == odom.child_frame_id == imu.header.frame_id == "pelvis"
+        assert tf.child_frame_id == odom.child_frame_id == imu.header.frame_id == profile["base"]
         quat = odom.pose.pose.orientation
         assert quat == imu.orientation == tf.transform.rotation
         assert math.isclose(math.hypot(quat.w, quat.x, quat.y, quat.z), 1, abs_tol=1e-6)
@@ -89,7 +93,7 @@ def main():
         v = seen["/odom"].twist.twist.linear.x
         assert abs(v) < 0.12, f"指令失效后未停稳，v={v:.3f}"
         print(
-            f"ROS 2 ✓ 29 轴、IMU、时钟、TF 和里程计同帧一致。2 秒前移 {dx:.3f} m，超时后 {v:.3f} m/s"
+            f"ROS 2 ✓ {axes} 轴、IMU、时钟、TF 和里程计同帧一致。2 秒前移 {dx:.3f} m，超时后 {v:.3f} m/s"
         )
     finally:
         node.destroy_node()

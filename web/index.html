@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>G1 运动实验室</title>
+    <title>人形机器人实验室</title>
     <link rel="stylesheet" href="/style.css" />
     <script src="/app.js" defer></script>
   </head>
@@ -24,16 +24,17 @@
               <circle cx="20" cy="7.5" r="2.5" />
             </g>
           </svg>
-          <h1>G1 运动实验室</h1>
+          <h1>人形机器人实验室</h1>
         </div>
-        <span class="stack"><span id="engine">物理后端</span> <b>·</b> 29 轴</span>
+        <span class="stack"><span id="engine">物理后端</span> <b>·</b> 本地仿真</span>
         <nav class="resources" aria-label="实验与项目">
-          <a href="/lessons">分步教程</a>
-          <a href="/study">实验分析</a>
-          <a href="/replay">轨迹回放</a>
-          <a href="/regress">跨仿真</a>
-          <a href="/training">步态训练</a>
-          <a href="/stress">扰动实验</a>
+          <a id="tutorial" href="/lessons">分步教程</a>
+          <a id="study" href="/study">实验分析</a>
+          <a id="replay" href="/replay">轨迹回放</a>
+          <a class="g1-only" href="/regress">跨仿真</a>
+          <a class="g1-only" href="/training">步态训练</a>
+          <a class="g1-only" href="/stress">扰动实验</a>
+          <a href="/robots">机型手册</a>
           <a href="/plan">开发计划</a>
           <a href="/log">开发记录</a>
         </nav>
@@ -49,10 +50,15 @@
       </div>
     </header>
     <main>
+      <div class="machines">
+        <nav id="machines" aria-label="切换机型"></nav>
+        <span id="machineInfo"></span>
+        <a href="/matchup" id="matchup" hidden>双机对照 <span aria-hidden="true">↗</span></a>
+      </div>
       <section class="workspace">
         <article class="stage" aria-label="机器人仿真画面">
           <div class="picture">
-            <img id="scene" alt="宇树 G1 实时仿真" />
+            <img id="scene" alt="人形机器人实时仿真" />
             <div class="readout">
               <span id="runState">正在载入</span><span id="time">0.00 s</span>
             </div>
@@ -104,7 +110,7 @@
               Y 轴位移<strong><span id="y">–</span> <small>m</small></strong>
             </div>
             <div>
-              骨盆高度<strong><span id="z">–</span> <small>m</small></strong>
+              基座高度<strong><span id="z">–</span> <small>m</small></strong>
             </div>
           </div>
           <div class="chartTop">
@@ -123,7 +129,7 @@
           <div class="presets">
             <button data-v="0,0,0" class="selected">站立</button>
             <button data-v="0.5,0,0">前进</button>
-            <button data-v="-0.35,0,0">后退</button>
+            <button id="reverse" data-v="-0.35,0,0">后退</button>
             <button data-v="0.45,0,0.2">左转</button>
           </div>
           <div class="sliders">
@@ -152,7 +158,7 @@
           </div>
           <h2 id="lessonTitle">走 6 秒，能走出 3 米吗？</h2>
           <p id="lessonText">
-            让 G1 从静止开始，以 0.50 m/s
+            从静止开始，以 0.50 m/s
             的目标速度前进。观察左右膝的交替弯曲，对比目标距离和实际位移。
           </p>
           <progress max="1" value="0" id="progress" aria-label="实验进度" hidden></progress>
@@ -170,8 +176,12 @@
     </main>
     <dialog id="help">
       <form method="dialog"><button aria-label="关闭指南">×</button></form>
-      <h2>从站立到自己训练</h2>
+      <h2>从站立到行走</h2>
       <ol>
+        <li>
+          <b>切换机型</b>
+          <p>点机型名称，分别完成相同的 6 秒实验。「双机对照」可以同步查看两款机器人的步态。不同机型各自保留状态，同一机型的标签页共享控制。</p>
+        </li>
         <li>
           <b>看步态</b>
           <p>
@@ -183,7 +193,7 @@
           <b>分清站立与暂停</b>
           <p>
             按 X 让控制器维持平衡，空格冻结物理时间。单步让时间前进 20
-            毫秒。切到第二个实验，观察失去控制后骨盆高度的变化。
+            毫秒。切到第二个实验，观察失去控制后基座高度的变化。
           </p>
         </li>
         <li>
@@ -196,23 +206,23 @@
         <li>
           <b>更换物理后端</b>
           <p>
-            <code>./sim start --backend physx</code> 打开独立 PhysX，换成
-            <code>newton</code> 使用 Newton。两者都用 MuJoCo 的 29 轴网格显示姿态。
+            <code id="backendHint">./sim start --backend physx</code> 打开独立 PhysX，换成
+            <code>newton</code> 使用 Newton。两者都用对应机型的 MuJoCo 网格显示姿态。
             查看<a href="/lessons#lesson-10">后端对照实验</a>。
           </p>
         </li>
         <li>
           <b>在项目目录继续</b>
           <p>
-            <code>./sim ros</code> 用 ROS 2 接管速度。<code>./sim compare</code>
-            将同一个预训练策略放到两套环境里。<code>./sim train cartpole 10</code> 体验 PPO 更新。
+            <code id="rosHint">./sim ros</code> 用 ROS 2 接管速度。按
+            <a href="/robots">机型手册</a>完成定距实验和足底接触回放。
           </p>
         </li>
       </ol>
       <p>
         查看<a href="/lessons" target="_blank" rel="noopener noreferrer">分步教程与练习答案</a
         >，离线版在 <code>docs/lessons.md</code>。前台用 Ctrl+C 退出，后台用
-        <code>./sim stop</code> 停止。
+        <code id="stopHint">./sim stop</code> 停止。
       </p>
     </dialog>
   </body>

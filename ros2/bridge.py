@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import socket
 import time
 
@@ -19,9 +20,10 @@ def put3(field, xyz):
     field.x, field.y, field.z = xyz
 
 
-class G1Bridge(Node):
+class SimulationBridge(Node):
     def __init__(self):
-        super().__init__("g1_sim")
+        self.profile = json.loads(os.environ["HUMANOID_PROFILE"])
+        super().__init__(self.profile["key"] + "_sim")
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.sock.bind("/bus/state")
         self.sock.setblocking(False)
@@ -51,6 +53,8 @@ class G1Bridge(Node):
             data = json.loads(self.sock.recv(16384))
         except BlockingIOError:
             return
+        if data.get("robot") != self.profile["key"] or data.get("base") != self.profile["base"]:
+            raise ValueError("机型或基座坐标系与 ROS 2 会话不一致")
         sec, ns = divmod(round(data["time"] * 1e9), 10**9)
         stamp = Time(sec=sec, nanosec=ns)
         self.clk.publish(Clock(clock=stamp))
@@ -64,7 +68,7 @@ class G1Bridge(Node):
         odom = Odometry()
         odom.header.stamp = stamp
         odom.header.frame_id = "odom"
-        odom.child_frame_id = "pelvis"
+        odom.child_frame_id = data["base"]
         put3(odom.pose.pose.position, data["position"])
         orientation = odom.pose.pose.orientation
         orientation.w, orientation.x, orientation.y, orientation.z = data["quaternion"]
@@ -83,7 +87,7 @@ class G1Bridge(Node):
 
         imu = Imu()
         imu.header.stamp = stamp
-        imu.header.frame_id = "pelvis"
+        imu.header.frame_id = data["base"]
         imu.orientation = orientation
         put3(imu.angular_velocity, data["angular"])
         put3(imu.linear_acceleration, data["acceleration"])
@@ -92,7 +96,7 @@ class G1Bridge(Node):
 
 def main():
     rclpy.init()
-    node = G1Bridge()
+    node = SimulationBridge()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

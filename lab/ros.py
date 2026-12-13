@@ -9,12 +9,14 @@ import tempfile
 import time
 from pathlib import Path
 
+from robots import DEFAULT, get_robot
+
 from . import backends, trained
 from .robot import STOP
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = (ROOT / "ros2/image.lock").read_text().strip()
-NAME = f"g1-sim-jazzy-{os.getuid()}"
+NAME = f"humanoid-sim-jazzy-{os.getuid()}"
 TIMEOUT = 0.5
 
 
@@ -23,18 +25,26 @@ def ros_exec(*args, name=NAME):
 
 
 class Bridge:
-    def __init__(self, *, check=False):
+    def __init__(self, *, check=False, robot=DEFAULT):
+        self.spec = get_robot(robot)
         self.name = f"{NAME}-test-{os.getpid()}" if check else NAME
-        self.tmp = tempfile.TemporaryDirectory(prefix="g1-bus-", dir="/tmp")
+        self.tmp = tempfile.TemporaryDirectory(prefix="humanoid-bus-", dir="/tmp")
         self.bus = Path(self.tmp.name)
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.sock.bind(str(self.bus / "command"))
         self.sock.setblocking(False)
         self.last_cmd = STOP
-        self.received = -float("inf")
+        self.received = self.changed_at = -float("inf")
         self.container = None
 
     def __enter__(self):
+        profile = {
+            "key": self.spec.key,
+            "base": self.spec.base,
+            "axes": self.spec.axes,
+            "knees": self.spec.knees,
+            "goal": self.spec.goal,
+        }
         args = [
             "docker",
             "run",
@@ -55,6 +65,8 @@ class Bridge:
             "/tmp",
             "-e",
             "HOME=/tmp",
+            "-e",
+            "HUMANOID_PROFILE=" + json.dumps(profile),
             "-e",
             "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST",
             "-e",
@@ -86,6 +98,8 @@ class Bridge:
         while True:
             try:
                 self.received, cmd = json.loads(self.sock.recv(1024))
+                if tuple(cmd) != self.last_cmd:
+                    self.changed_at = self.received
                 self.last_cmd = tuple(cmd)
             except BlockingIOError:
                 break
@@ -111,8 +125,11 @@ class Bridge:
         self.close()
 
 
-def check_ros(backend="mujoco", model_file=None):
-    with backends.simulation(backend, model_file) as robot, Bridge(check=True) as bridge:
+def check_ros(backend="mujoco", model_file=None, *, robot_key=DEFAULT):
+    with (
+        backends.simulation(backend, model_file, robot=robot_key) as robot,
+        Bridge(check=True, robot=robot_key) as bridge,
+    ):
         cmd = ros_exec("python3", "/lab/check.py", name=bridge.name)
         with subprocess.Popen(cmd) as proc:
             tick = time.monotonic()
@@ -138,5 +155,5 @@ if __name__ == "__main__":
     )
     backends.options(parser)
     args = parser.parse_args()
-    print("ROS 2 接口测试", args.backend, flush=True)
-    check_ros(args.backend, trained.select(parser, args))
+    print("ROS 2 接口测试", args.robot, args.backend, flush=True)
+    check_ros(args.backend, trained.select(parser, args), robot_key=args.robot)

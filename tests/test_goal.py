@@ -110,3 +110,37 @@ def test_loss_exercise_requires_explicit_stop_and_recovery():
         {"status": "reached"},
     ]:
         assert not passed(ok | patch)
+
+
+def test_slow_physics_counts_travel_in_sim_time_but_late_feedback_in_wall_time():
+    goal = DistanceGoal(2, 0)
+    # 模拟慢五倍的 CPU。25 秒墙钟只走过 5 秒仿真，反馈间隔仍满足要求。
+    for i in range(251):
+        goal.observe(frame(0.02 * i), 0.1 * i)
+        cmd = goal.command(0.1 * i)
+    assert cmd[0] == 0.5 and not goal.done
+    assert goal.command(25.26) == STOP and goal.phase == "stale"
+    # 里程计从非零时刻接入，行程预算相对第一帧计算。
+    goal = DistanceGoal(2, 0)
+    goal.observe(frame(100), 0)
+    goal.observe(frame(122.01), 0.1)
+    assert goal.command(0.1) == STOP and goal.phase == "timeout"
+
+
+def test_duplicate_zero_commands_preserve_first_receipt():
+    import json
+    import socket
+    import time
+
+    from lab.ros import Bridge
+
+    bus = Bridge(check=True, robot="t1")
+    try:
+        now = time.monotonic()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+            for t, cmd in [(now - 0.3, (0.5, 0, 0)), (now - 0.1, STOP), (now, STOP)]:
+                sender.sendto(json.dumps([t, cmd]).encode(), str(bus.bus / "command"))
+        assert bus.read() == STOP
+        assert bus.changed_at == now - 0.1 and bus.received == now
+    finally:
+        bus.close()

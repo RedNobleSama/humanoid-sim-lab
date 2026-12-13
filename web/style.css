@@ -739,6 +739,9 @@ dialog a {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+  body[data-robot="t1"] .resources {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .resources a {
     text-align: center;
     padding: 6px 2px;
@@ -754,5 +757,109 @@ dialog a {
   }
   .tools {
     gap: 5px;
+  }
+}
+/* 机型切换与实验数据属于同一个工作区。 */
+.machines {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#machines {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.machines a {
+  font-weight: 600;
+  color: var(--green);
+  text-decoration: none;
+  padding: 7px 15px;
+  border-radius: 8px;
+}
+.machines a:hover {
+  background: var(--mint);
+}
+#machines [aria-current] {
+  color: white;
+  background: #135849;
+}
+#machineInfo {
+  font-size: 13px;
+  color: #45625c;
+}
+#matchup {
+  margin-left: auto;
+  border: 1px solid #bad6cd;
+  background: #f6fffa;
+}
+#matchup:hover {
+  background: #def4e9;
+}
+#matchup span {
+  margin-left: 4px;
+}
+#machines:empty {
+  display: none;
+}
+@media (max-width: 1550px) {
+  .stack {
+    display: none;
+  }
+}
+@media (min-width: 1161px) {
+  .resources {
+    gap: 1px;
+    margin: 0;
+  }
+  .resources a {
+    padding-inline: 7px;
+    white-space: nowrap;
+  }
+  .bar {
+    gap: 12px;
+  }
+}
+@media (max-width: 1250px) and (min-width: 1161px) {
+  .resources a {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+  .tools {
+    gap: 10px;
+  }
+}
+@media (max-width: 959px) {
+  main {
+    margin-top: 14px;
+    gap: 14px;
+  }
+  .machines {
+    gap: 9px;
+  }
+}
+@media (max-width: 640px) {
+  .machines a {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  #machineInfo {
+    order: 3;
+    width: 100%;
+    padding-left: 4px;
+  }
+}
+@media (max-width: 380px) {
+  .machines a {
+    font-size: 12px;
+    padding: 7px 6px;
+  }
+  #matchup span {
+    display: none;
   }
 }

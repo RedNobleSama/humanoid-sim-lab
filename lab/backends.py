@@ -2,11 +2,14 @@
 
 from contextlib import contextmanager
 
+from robots import DEFAULT, add_robot, get_robot
+
 from . import trained
 from .robot import STOP, Robot
 
 
 def options(parser):
+    add_robot(parser)
     trained.attach(parser)
     parser.add_argument(
         "--backend",
@@ -17,8 +20,9 @@ def options(parser):
 
 
 @contextmanager
-def simulation(backend, model_file=None):
-    reference = Robot(model_file)
+def simulation(backend, model_file=None, *, robot=DEFAULT):
+    get_robot(robot).validate(backend, student=model_file is not None)
+    reference = Robot(model_file, robot=robot)
     if backend == "mujoco":
         yield reference
         return

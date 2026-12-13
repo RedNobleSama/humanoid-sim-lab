@@ -1,45 +1,63 @@
-# G1 人形机器人实验室
+# 多品牌人形机器人仿真实验平台
 
-让宇树 G1 在本地走 6 秒，读出关节角度，再用同一份策略比较 MuJoCo 和 PhysX。网页、控制器和仿真都运行在本机，项目不连接真机。
+给宇树 G1 和加速进化 T1 同一条前进指令，看看各自在第 1 秒和第 6 秒走了多远。还可以固定一台机器人，换物理引擎，或者用 ROS 2 的里程计反馈让它停在 2 米处。网页、策略和仿真都在本机运行，项目不连接真机。
 
-**第一次使用** · [分步教程与练习答案](docs/lessons.md) · [第一段可以修改的 Python](examples/first_walk.py) · [完整 Isaac Sim 的硬件与安装](docs/isaac-sim.md)
+[机型手册](docs/robots.md) · [十一课教程与练习答案](docs/lessons.md) · [可修改的 Python 示例](examples/first_walk.py) · [开发计划](docs/roadmap.md) · [开发记录与复测结果](docs/development.md)
 
-**项目进展** · 十课可在 CPU 上完成，21 项已验证。完整 Isaac Sim 与 RTX 相机待在兼容设备上验证。
+| 已接入的机型 | 启动命令 | 接入的控制器 | 默认网址 |
+| --- | --- | --- | --- |
+| 加速进化 T1 | `./sim start --robot t1` | 23 轴，21 维动作，头部两轴保持零位 | [8936](http://127.0.0.1:8936/) |
+| 宇树 G1 | `./sim start --robot g1` | 29 轴，29 维动作 | [8929](http://127.0.0.1:8929/) |
 
-[开发计划与优先级](docs/roadmap.md) · [开发记录与复测结果](docs/development.md)
+两款机型均支持 MuJoCo、Isaac Lab 独立 PhysX 与 Newton / MJWarp，以及 ROS 2 Jazzy。**学生策略训练、扰动实验和批量跨仿真回归目前只支持 G1。** 完整 Isaac Sim、Kit 与 RTX 相机待在[兼容设备](docs/isaac-sim.md)验证。
 
 ## 从这里开始
 
-面向 Linux x86-64。需要 Git、[uv](https://docs.astral.sh/uv/) 和能访问 GitHub 的网络。网页和视频用 EGL，原生窗口用 GLFW，导出 MP4 还需要 FFmpeg 与 libx264。首次安装由 uv 准备 Python 3.12。
+面向 Linux x86-64。需要 Git、Bash、Python 3.10 以上的系统解释器（读取机型清单）、[uv](https://docs.astral.sh/uv/) 和能访问 GitHub 的网络。uv 准备项目用的 Python 3.12。网页和视频用 EGL，原生窗口用 GLFW，导出 MP4 还需要 FFmpeg 与 libx264。
 
 ```bash
 git clone https://github.com/RedNobleSama/humanoid-sim-lab.git
 cd humanoid-sim-lab
+./sim robots
 ./sim setup
 ./sim check
-./sim start
+./sim start --robot t1
 ```
 
-已经装好时，在项目根目录运行 `./sim start` 即可。打开 [本机实验台](http://127.0.0.1:8929/)，点 **开始实验**。6 秒后它自动暂停。看看实际位移，再点实验卡片的右箭头，观察撤去电机力矩后发生的变化。
+从旧版更新时，在项目目录运行 `git pull --ff-only` 和 `./sim setup`，重启原有服务。只想准备一款机型时运行 `./sim setup --robot t1` 和 `./sim check --robot t1`。旧命令 `./sim start` 继续使用 G1。
 
-- 键盘用 W / S 前后移动，A / D 侧移，Q / E 转弯，X 站定，空格暂停，R 重置。运动指令持续生效，按一次即可。
-- 用 Ctrl+C 退出前台服务。支持用户级 systemd 时可用 `./sim serve` 临时后台运行，用 `./sim stop` 停止。后台服务存在时，`./sim start` 会复用它。不会设置开机启动。
-- 没有图形会话也能执行 `./sim lesson`。若要自由旋转视角，执行 `./sim view` 打开 MuJoCo 原生窗口。
-- `./sim doctor` 检查本机依赖，`./sim help` 列出命令。每个服务只监听回环地址。多个标签页共享一台仿真机器人。
+1. 在 [T1 实验台](http://127.0.0.1:8936/) 点 **开始实验**。6 秒后自动暂停。记下 X 位移，再点上方的 **宇树 G1** 做一遍。
+2. 打开[双机对照](http://127.0.0.1:8936/matchup)，将 0.50 m/s 改成 0.30 m/s。观察两款机型的左膝和前进距离，按[第十一课](docs/lessons.md#lesson-11)核对读数。
+3. 用 W / S 前后移动，A / D 侧移，Q / E 转弯，X 站定，空格暂停，R 重置。运动指令持续生效。切到实验 02 可观察撤去电机力矩后的变化。
+
+一个 MuJoCo 官方策略服务就可以切换所有已安装机型。各机型独立保留状态，同一服务、同一机型的多个标签页共享控制。服务只监听本机。Ctrl+C 退出前台。用户级 systemd 环境也可用 `./sim serve --robot t1` 临时后台运行，用 `./sim stop --robot t1` 停止。`./sim start --robot t1` 会复用该后台服务，不设置开机启动。
+
+没有图形会话也可以运行以下命令，导出的 HTML 可离线打开。`./sim doctor` 检查本机依赖，`./sim help` 列出命令。
+
+```bash
+./sim lesson --robot t1
+./sim matchup --html runs/pair.html --csv runs/pair.csv
+./sim record walk --robot t1 --speed 0.5
+./sim replay latest --robot t1 --at 1 --joint left_hip_pitch_joint --html runs/hip.html
+```
 
 ## 同一实验台，切换动力学
 
-完成 `./sim setup-lab` 后，启动时选择物理后端。旧版 CPU 环境更新后再执行一次该安装命令，补齐交互界面依赖。每个独立后端首次运行时需要编译，启动可能超过一分钟。
+`./sim matchup` 在同一个 MuJoCo 版本下比较两款机型及各自的策略。`./sim compare --robot t1` 将同一台 T1 和同一份策略分别放到 MuJoCo 与独立 PhysX 中。改用 Newton 可以加 `--backend newton`。
 
-| 物理后端 | 启动命令 | 默认入口 |
-| --- | --- | --- |
-| MuJoCo | `./sim start` | [8929](http://127.0.0.1:8929/) |
-| 独立 PhysX | `./sim start --backend physx` | [8934](http://127.0.0.1:8934/) |
-| Newton / MJWarp | `./sim start --backend newton` | [8935](http://127.0.0.1:8935/) |
+独立后端需要 `./sim setup-lab`，首次编译可能超过一分钟。运行时用 `--robot` 选机型，`--backend` 选物理引擎。
 
-三种环境各自计算运动，网页统一使用 MuJoCo 的 29 轴模型显示。点「开始实验」，记下 6 s 时的 X 和 Y。换成 `./sim ros --backend physx` 可在 [8930](http://127.0.0.1:8930/) 观察 ROS 2 接管，具体步骤见[第十课](docs/lessons.md#lesson-10)。使用 ROS 2 需要 Docker 和 `./sim setup-ros`。
+| 物理后端 | T1 命令 | T1 端口 | G1 端口 |
+| --- | --- | --- | --- |
+| MuJoCo | `./sim start --robot t1` | [8936](http://127.0.0.1:8936/) | [8929](http://127.0.0.1:8929/) |
+| 独立 PhysX | `./sim start --robot t1 --backend physx` | [8937](http://127.0.0.1:8937/) | [8934](http://127.0.0.1:8934/) |
+| Newton / MJWarp | `./sim start --robot t1 --backend newton` | [8938](http://127.0.0.1:8938/) | [8935](http://127.0.0.1:8935/) |
+
+三种环境各自计算运动，网页统一用对应机型的 MuJoCo 网格显示。ROS 2 需要 Docker 和 `./sim setup-ros`。用 `./sim ros-check --robot t1` 检查话题和停车，用 `./sim ros-goal --robot t1` 运行 2 米实验，或用 `./sim ros --robot t1 --backend physx` 在 [8930](http://127.0.0.1:8930/) 观察 ROS 2 接管。见[机型手册](docs/robots.md)。
 
 ## 查看实验分析与开发进度
+
+以下示例默认使用 G1。`study`、`record`、`walk`、`replay`、`view` 和 ROS 2 实验也可以加 `--robot t1`。
 
 在实验台顶部打开[实验分析](http://127.0.0.1:8929/study)。切换 0.20 与 0.25 m/s 看低速响应，再选「站立与力矩」比较 Kp 减半和全部撤力。十组实验用新的仿真实例采集，可以拖动时间轴查看每个控制周期的读数。
 
@@ -76,7 +94,7 @@ cd humanoid-sim-lab
 
 `replay` 只读上次采样，`repeat` 重新计算。每次导出请换新文件名。离线回放包含 G1 网格和模型许可，保存在本机。旧版记录没有基座朝向，仍可查看平面轨迹和关节角。详见[第三课](docs/lessons.md#lesson-3)。
 
-## 训练自己的 29 轴策略
+## 训练自己的 G1 29 轴策略
 
 已经完成 `./sim setup` 和 `./sim setup-lab` 后，可以在 CPU 上运行下面三条命令。
 
@@ -112,14 +130,15 @@ cd humanoid-sim-lab
 
 ## 实验边界
 
-网页行走默认使用宇树公开的 **29 轴预训练策略**。`./sim compare` 将它分别接到 MuJoCo 与 Isaac Lab 的物理反馈上。以 0.5 m/s 走 6 秒的一次参考运行中，MuJoCo 与独立 PhysX 的末端 X 分别为 2.761 m 和 2.722 m，Y 分别为 −0.166 m 和 +0.140 m。只比较前进距离会漏掉横向偏差。不同机器和软件版本的浮点结果可能变化。
+省略机型时网页使用宇树公开的 **29 轴预训练策略**。`./sim compare` 将它分别接到 MuJoCo 与 Isaac Lab 的物理反馈上。以 0.5 m/s 走 6 秒的一次参考运行中，MuJoCo 与独立 PhysX 的末端 X 分别为 2.761 m 和 2.722 m，Y 分别为 −0.166 m 和 +0.140 m。只比较前进距离会漏掉横向偏差。不同机器和软件版本的浮点结果可能变化。
 
 内置训练任务 `Isaac-Velocity-Flat-G1` 接收 123 维观测，输出 37 个动作。网页策略接收 480 维观测，输出 29 个动作。训练所得检查点不能直接替换网页的 ONNX，3 轮训练只用于验证流程。
 
 ## 代码与资源
 
-- [控制循环](lab/robot.py) 从状态得到观测，调用[速度策略](lab/policy.py)，每次推理之间做 10 次物理计算。[网页服务](lab/web.py) 负责收发图像、动作和读数。
+- [控制循环](lab/robot.py) 按[机型注册表](robots/__init__.py)选择 [G1 速度策略](lab/policy.py) 或 [T1 速度策略](robots/booster_t1/policy.py)，每次推理之间做 10 次物理计算。[网页服务](lab/web.py) 负责收发图像、动作和读数。
 - [ROS 2 节点](ros2/bridge.py) 与[宿主侧桥接](lab/ros.py) 传输速度与传感器数据。[定距控制器](ros2/distance.py) 使用同一套里程计与速度话题。[独立物理后端](isaac/drive.py) 按关节名对齐，供 ROS 2 和[跨仿真脚本](isaac/compare.py)共用。
 - [G1 模型](https://github.com/unitreerobotics/unitree_mujoco/tree/1eb6642e3f3fdfb7fb13a9794fd6a2dd93ea0e7d/unitree_robots/g1) 来自 unitree_mujoco（BSD-3-Clause）。[速度策略与配置](https://github.com/unitreerobotics/unitree_rl_lab/tree/4960b84732b0c2ec593dccbfe963fda1bcd7b1e3/deploy/robots/g1_29dof/config/policy/velocity/v0) 来自 unitree_rl_lab（仓库为 Apache-2.0）。下载脚本按[提交号和 SHA-256](scripts/assets.lock.json) 校验，许可证随资源保存在 `.local/unitree/`。
+- [T1 模型及网格](https://github.com/BoosterRobotics/booster_assets/tree/12a97516f57469078707afb587a5f84c1cb110d1/robots/T1) 来自 booster_assets（BSD-3-Clause）。[行走策略与配置](https://github.com/BoosterRobotics/booster_deploy/tree/7bb1462e2ac742eba5c01659b815e2e99fbe617f/tasks/locomotion/robots/t1) 来自 booster_deploy（仓库为 Apache-2.0）。[锁文件](robots/booster_t1/assets.lock.json) 对应 `.local/booster_t1/`。推理比对和物理模型检查见[机型手册](docs/robots.md)。
 - [Isaac Lab](https://isaac-sim.github.io/IsaacLab/v3.0.0/source/isaaclab/installation.html) 示例使用 NVIDIA 官方 6.2 资产源内的 G1、倒立摆和地面。`./sim setup-lab` 按[校验清单](isaac/assets.lock.json) 下载到 `.local/isaac-assets/`。第三方资产各自遵循上游的使用条款。
 - Git 只跟踪代码、文档、配置与锁文件。虚拟环境、模型、权重、训练日志、CSV、录像等留在本机。

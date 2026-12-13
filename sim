@@ -10,15 +10,21 @@ lab_env="$PWD/.local/isaac-venv"
 case "$command_name" in
     help|-h|--help)
         cat <<'HELP'
-G1 人形机器人实验室 · 只控制仿真
+多品牌人形机器人实验室 · 只控制仿真
+  ./sim robots               查看已接入的机型、控制维数和物理后端
+  ./sim start --robot t1     加速进化 T1，默认端口 8936（G1 为 8929）
+  ./sim walk --robot t1      在 MuJoCo 中用官方策略行走，支持 --csv、--video
+  ./sim ros-check --robot t1 核对 T1 的 23 轴和 ROS 2 反馈
+  ./sim matchup              同一条速度指令对照 G1 和 T1，支持 --csv 和 --html
   ./sim doctor               查看本机环境及可选组件
   ./sim plan                 查看优先级与下一项任务，可加 --all 或 --html
-  ./sim setup                安装 MuJoCo 并校验模型和预训练权重
-  ./sim check                离线检验模型、步态、复位和传感器
+  ./sim setup                安装 MuJoCo 并校验所有机型，可加 --robot t1
+  ./sim check                离线测试整个工程，可加 --robot t1 专测此机型
   ./sim start                中文交互实验台，默认打开本机 8929 端口
   ./sim serve / ./sim stop   后台开启或关闭本机实验台（用户级 systemd）
   ./sim lesson               从 Python 读取每秒的位移和膝关节角度
-  ./sim imitate              从专家轨迹训练 29 轴策略并在两套引擎验证
+  ./sim compare --robot t1   同一份 T1 策略分别在 MuJoCo 和 PhysX 行走
+  ./sim imitate              从 G1 专家轨迹训练 29 轴策略并在两套引擎验证
   ./sim stress               摩擦、质量和两种延迟的对照，支持 --repeat latest
   ./sim walk --policy student  用自己训练的最新策略走 6 秒
   ./sim gait                 逐帧核对 29 轴训练环境和部署接口，可导出 --json
@@ -32,7 +38,7 @@ G1 人形机器人实验室 · 只控制仿真
   ./sim walk --passive       关掉电机，做自由跌落实验
   ./sim setup-ros            下载 ROS 2 Jazzy 官方镜像
   ./sim ros                  带 ROS 2 的实验台，端口 8930，可用 --headless
-  ./sim start --backend physx   独立 PhysX 实验台 8934，newton 使用 8935
+  ./sim start --backend physx   独立 PhysX / Newton，G1 为 8934 / 8935，T1 为 8937 / 8938
   ./sim ros --backend physx     在 8930 打开物理后端并接入 ROS 2
   ./sim ros2 topic list      在另一个终端使用 ROS 2
   ./sim ros-goal             按里程计前进 2 m，支持 --check-loss、--live 和 --html
@@ -51,7 +57,8 @@ G1 人形机器人实验室 · 只控制仿真
 HELP
         exit 0 ;;
     doctor) exec bash scripts/doctor.sh ;;
-    stop) exec bash scripts/service.sh stop ;;
+    robots) exec python3 -m robots "$@" ;;
+    serve|stop) exec bash scripts/service.sh "$command_name" "$@" ;;
     plan)
         if [[ ! -x "$python_bin" ]]; then
             echo '请先执行 ./sim setup，也可直接阅读 docs/roadmap.md' >&2
@@ -60,7 +67,7 @@ HELP
         exec "$python_bin" -m lab.guide "$@" ;;
     setup)
         uv sync --frozen --python 3.12
-        exec "$python_bin" scripts/assets.py ;;
+        exec "$python_bin" scripts/assets.py "$@" ;;
     setup-ros)
         image=$(cat ros2/image.lock)
         exec docker pull "$image" ;;
@@ -69,7 +76,7 @@ HELP
         uv sync --project isaac --frozen --python 3.12
         uv pip check --python "$lab_env/bin/python"
         exec "$lab_env/bin/python" scripts/assets.py --isaac ;;
-    regress|ros-check|ros-goal|start|ros)
+    compare|regress|ros-check|ros-goal|start|ros)
         if [[ ! -x "$python_bin" ]]; then echo '请先执行 ./sim setup' >&2; exit 1; fi
         if [[ "$command_name" == regress ]]; then
             for arg in "$@"; do
@@ -83,37 +90,46 @@ HELP
                     export MUJOCO_GL="${MUJOCO_GL:-egl}"
                     entry_module=lab.web
                     if [[ "$command_name" == ros ]]; then set -- --ros "$@"; fi
-                    if (( $# == 0 )) && bash scripts/service.sh running 2>/dev/null; then
-                        echo '实验台已在后台运行  http://127.0.0.1:8929/  执行 ./sim stop 可停止。'
+                    if [[ "$command_name" == start ]] && { (( $# == 0 )) ||
+                        [[ $# == 2 && "$1" == --robot ]] ||
+                        [[ $# == 1 && "$1" == --robot=* ]]; } &&
+                        bash scripts/service.sh running "$@" 2>/dev/null; then
+                        port=$(python3 -m robots --port "$@")
+                        echo "实验台已在后台运行  http://127.0.0.1:$port/  执行 ./sim stop $* 可停止。"
                         if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
-                            "$python_bin" -m webbrowser http://127.0.0.1:8929/
+                            "$python_bin" -m webbrowser "http://127.0.0.1:$port/"
                         fi
                         exit 0
                     fi
                     ;;
+                compare) entry_module=isaac.compare ;;
                 ros-check) entry_module=lab.ros ;;
                 ros-goal) entry_module=lab.goal ;;
             esac
             # 逐个读取参数，避免把输出路径中的文字当成后端选择。
             previous=""
             backend=mujoco
+            robot=g1
             for arg in "$@"; do
+                if [[ "$previous" == --robot ]]; then robot="$arg"; fi
                 if [[ "$previous" == --backend ]]; then backend="$arg"; fi
                 case "$arg" in
+                    --robot=*) robot="${arg#--robot=}" ;;
                     --backend=*) backend="${arg#--backend=}" ;;
                     -h|--help) exec "$python_bin" -m "$entry_module" "$@" ;;
                 esac
                 previous="$arg"
             done
-            if [[ "$backend" != physx && "$backend" != newton ]]; then
-                if [[ ! -f .local/unitree/policy.onnx ]]; then
-                    echo '请先执行 ./sim setup' >&2; exit 1
-                fi
+            if [[ "$command_name" != compare && "$backend" != physx && "$backend" != newton ]]; then
                 exec "$python_bin" -u -m "$entry_module" "$@"
             fi
         fi
         ;&
-    train|tensorboard|compare|cartpole|imitate)
+    train|tensorboard|cartpole|imitate)
+        if [[ "$command_name" == train && $# -gt 3 ]]; then
+            echo '用法 ./sim train [g1|cartpole] [迭代次数] [newton|physx]，暂无 T1 训练任务' >&2
+            exit 2
+        fi
         if [[ ! -x "$lab_env/bin/isaaclab" ]]; then
             echo '请先执行 ./sim setup-lab' >&2; exit 1
         fi
@@ -125,22 +141,19 @@ HELP
             "$lab_env/bin/python" scripts/assets.py --isaac --offline
         fi
         if [[ -n "$entry_module" ]]; then
-            "$lab_env/bin/python" scripts/assets.py --offline
+            "$lab_env/bin/python" scripts/assets.py --offline --robot "$robot"
             exec "$lab_env/bin/python" -u -m "$entry_module" "$@"
         fi
         if [[ "$command_name" == imitate ]]; then
-            "$lab_env/bin/python" scripts/assets.py --offline
+            "$lab_env/bin/python" scripts/assets.py --offline --robot g1
             exec "$lab_env/bin/python" -u -m isaac.imitate "$@"
         fi
         if [[ "$command_name" == cartpole ]]; then
             exec "$lab_env/bin/python" -m isaac.cartpole "$@"
         fi
-        if [[ "$command_name" == compare || "$command_name" == regress ]]; then
-            "$lab_env/bin/python" scripts/assets.py --offline
-            if [[ "$command_name" == regress ]]; then
-                exec "$lab_env/bin/python" -m isaac.regression "$@"
-            fi
-            exec "$lab_env/bin/python" -m isaac.compare "$@"
+        if [[ "$command_name" == regress ]]; then
+            "$lab_env/bin/python" scripts/assets.py --offline --robot g1
+            exec "$lab_env/bin/python" -m isaac.regression "$@"
         fi
         if [[ "$command_name" == tensorboard ]]; then
             exec tensorboard --logdir logs/rsl_rl --host 127.0.0.1 --port 6006
@@ -160,7 +173,7 @@ HELP
         exec "${runner[@]}" train --rl_library rsl_rl --task "$task" --device cpu --num_envs "$count" \
             --max_iterations "$iters" --seed 42 "physics=$physics" agent.device=cpu ;;
 esac
-if [[ ! -x "$python_bin" || ! -f .local/unitree/policy.onnx ]]; then
+if [[ ! -x "$python_bin" ]]; then
     echo '请先执行 ./sim setup' >&2
     exit 1
 fi
@@ -170,9 +183,16 @@ case "$command_name" in
     gait) exec "$python_bin" -m lab.gait "$@" ;;
     replay) exec "$python_bin" -m lab.replay "$@" ;;
     study) exec "$python_bin" -m lab.study "$@" ;;
-    lesson) exec "$python_bin" -m examples.first_walk ;;
-    serve) exec bash scripts/service.sh serve ;;
+    lesson) exec "$python_bin" -m examples.first_walk "$@" ;;
+    matchup) exec "$python_bin" -m lab.matchup "$@" ;;
     check)
+        if [[ "${1:-}" == --robot || "${1:-}" == --robot=* ]]; then
+            if [[ "$1" == --robot ]]; then robot="${2:?请指定机型}"; shift 2
+            else robot="${1#--robot=}"; shift; fi
+            "$python_bin" scripts/assets.py --offline --robot "$robot"
+            export SIM_CHECK_ROBOT="$robot"
+            exec "$python_bin" -m pytest -q tests/test_platform.py "$@"
+        fi
         "$python_bin" scripts/assets.py --offline
         exec "$python_bin" -m pytest -q "$@" ;;
     walk)
@@ -185,7 +205,7 @@ case "$command_name" in
         fi
         exec "$python_bin" -m lab.walk view "$@" ;;
     ros2)
-        container="g1-sim-jazzy-$(id -u)"
+        container="humanoid-sim-jazzy-$(id -u)"
         if [[ $(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null) != true ]]; then
             echo '请在另一个终端运行 ./sim ros 或 ./sim ros --headless' >&2; exit 1
         fi

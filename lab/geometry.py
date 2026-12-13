@@ -1,41 +1,43 @@
-"""用 G1 的真实网格和 MuJoCo 正向运动学还原历史姿态，无策略推理或积分。"""
+"""用所选机型的真实网格和 MuJoCo 正向运动学还原历史姿态，无策略推理或积分。"""
 
 import base64
-import json
 from functools import lru_cache
 
 import mujoco as mj
 import numpy as np
 
-from .archive import ROOT, digest
-from .policy import ASSETS
+from robots import DEFAULT, get_robot
 
 
 def binary(array):
     return base64.b64encode(array.tobytes()).decode("ascii")
 
 
-@lru_cache(maxsize=1)
-def model():
-    # 始终从项目锁定的模型取网格，CSV 或本地归档都不能提供资产路径。
-    files = json.loads((ROOT / "scripts/assets.lock.json").read_text())["files"]
-    for name, info in files.items():
-        if info["source"] == "unitree_mujoco" and digest(ASSETS / name) != info["sha256"]:
-            raise ValueError("模型资源与锁文件不匹配，请运行 ./sim setup")
-    m = mj.MjModel.from_xml_path(str(ASSETS / "scene_29dof.xml"))
-    # 本模型每个运动刚体对应一个关节，原点就在关节上。网页以此定位选中关节。
-    if (
-        (m.nq, m.njnt, m.nbody) != (36, 30, 31)
-        or not np.array_equal(m.jnt_bodyid, np.arange(1, 31))
-        or np.any(m.jnt_pos)
-    ):
-        raise ValueError("请检查 G1 刚体与关节对应关系")
+@lru_cache(maxsize=8)
+def model(robot=DEFAULT):
+    # 只加载注册表里的官方模型。CSV / 归档 / HTTP 不提供模型路径。
+    spec = get_robot(robot)
+    spec.check_assets(model_only=True)
+    m = spec.load_model()
+    if (m.nq, m.njnt) != (spec.axes + 7, spec.axes + 1) or np.any(m.jnt_pos):
+        raise ValueError(f"请检查 {spec.label} 的刚体与关节对应关系")
     return m
 
 
-def joint_names():
-    m = model()
+def joint_names(robot=DEFAULT):
+    m = model(robot)
     return [m.joint(i).name for i in range(1, m.njnt)]
+
+
+def layout(robot=DEFAULT):
+    """T1 的头部还带有固定相机刚体。渲染索引不能用关节序号加一推断。"""
+    spec, m = get_robot(robot), model(robot)
+    return {
+        "parents": (m.body_parentid[1:] - 1).tolist(),
+        "jointBodies": (m.jnt_bodyid[1:] - 1).tolist(),
+        "feet": [m.body(foot).id - 1 for foot in spec.feet],
+        "fallHeight": spec.fall_height,
+    }
 
 
 def kinematics(m, data, frame):
@@ -44,10 +46,10 @@ def kinematics(m, data, frame):
     mj.mj_kinematics(m, data)
 
 
-def poses(frames):
-    m = model()
+def poses(frames, robot=DEFAULT):
+    m = model(robot)
     data = mj.MjData(m)
-    # 每帧 30 个刚体。仅渲染使用 float32，测量和 CLI 保留 CSV 的双精度数值。
+    # 跳过 world，保留没有铰链的刚体。仅渲染使用 float32，测量和 CLI 保留 CSV 的双精度数值。
     transforms = np.empty((len(frames), m.nbody - 1, 7), dtype="<f4")
     for target, frame in zip(transforms, frames, strict=True):
         kinematics(m, data, frame)
@@ -58,10 +60,10 @@ def poses(frames):
     return binary(transforms)
 
 
-@lru_cache(maxsize=1)
-def meshes():
+@lru_cache(maxsize=8)
+def meshes(robot=DEFAULT):
     """转换到各刚体的本地坐标。只传可视几何，忽略重复的碰撞网格。"""
-    m = model()
+    m = model(robot)
     parts = []
     if not np.array_equal(m.mesh_face, m.mesh_facenormal):
         raise ValueError("模型的法线与顶点索引不一致")
@@ -77,7 +79,7 @@ def meshes():
         normals = m.mesh_normal[ni : ni + count] @ rotation
         triangles = m.mesh_face[tri : tri + size]
         if np.abs(xyz).max() > 1 or triangles.max() > 65535 or triangles.min() < 0:
-            raise ValueError("网格超出 G1 回放编码的范围")
+            raise ValueError("网格超出回放编码的范围")
         packed = np.rint(np.clip(np.hstack((xyz, normals)), -1, 1) * 32767).astype("<i2")
         parts.append(
             {
@@ -87,4 +89,8 @@ def meshes():
                 "triangles": binary(triangles.astype("<u2")),
             }
         )
-    return {"parts": parts, "license": (ASSETS / "LICENSE-model").read_text()}
+    return {
+        "robot": robot,
+        "parts": parts,
+        "license": (get_robot(robot).assets / "LICENSE-model").read_text(),
+    }

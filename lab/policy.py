@@ -1,16 +1,18 @@
 """读取宇树发布的速度策略和部署参数。策略只接收仿真观测。"""
 
 from collections import deque
-from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
 import yaml
 
-ASSETS = Path(__file__).resolve().parents[1] / ".local" / "unitree"
+from robots.control import JointPD
+from robots.unitree_g1 import G1
+
+ASSETS = G1.assets
 
 
-class VelocityPolicy:
+class VelocityPolicy(JointPD):
     """控制器每 20 ms 给出一次目标角度，关节力矩由物理循环计算。"""
 
     def __init__(self, model_file=None):
@@ -57,16 +59,6 @@ class VelocityPolicy:
         for series in self.history.values():
             series.clear()
 
-    def command(self, requested):
-        v = np.asarray(requested, dtype=float)
-        if v.shape != (3,) or not np.isfinite(v).all():
-            raise ValueError("速度指令必须包含 3 个有限数值")
-        return np.clip(v, self.bounds[:, 0], self.bounds[:, 1])
-
-    def torque(self, target, q, dq):
-        """仿真关节 PD。力矩上限由各仿真后端按照 G1 XML 施加。"""
-        return self.kp * (target - q) - self.kd * dq
-
     def observe(self, angular, gravity, velocity, q, dq):
         """每个控制时刻只调用一次。分组更新历史并返回模型输入。"""
         # angular 和 gravity 位于机身系。两种仿真器都先把关节转换到电机顺序。
@@ -92,10 +84,6 @@ class VelocityPolicy:
     def predict(self, observation):
         """只查询动作，不推进历史。可以在同一状态下向不同策略提问。"""
         return self.session.run(["actions"], {"obs": observation[None]})[0][0]
-
-    def infer(self, angular, gravity, velocity, q, dq):
-        state = self.observe(angular, gravity, velocity, q, dq)
-        return self.set_action(self.predict(state))
 
     def set_action(self, action):
         """策略顺序的无量纲动作 → 电机顺序的目标角度，供 10 个物理子步复用。"""

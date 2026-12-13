@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import mujoco as mj
 import numpy as np
 
+from robots import DEFAULT, ROBOTS, get_robot
+
 VERSION = 2  # MuJoCo 完整记录
 LAB_VERSION = 3  # 独立后端没有足底传感器，显式记录后端，省去足底字段
 DT = 0.02
@@ -68,17 +70,15 @@ class Sampler:
     def __init__(self, robot):
         self.robot = robot
         model = robot.model
-        self.floor = model.geom("floor").id
-        self.feet = {
-            model.body(side + "_ankle_roll_link").id: i for i, side in enumerate(("left", "right"))
-        }
+        self.floor = model.geom(robot.spec.floor).id
+        self.feet = {model.body(name).id: i for i, name in enumerate(robot.spec.feet)}
         self.header = columns(robot.names)
         if (
             robot.dt != DT
             or not np.all(model.actuator_gear[:, 0] == 1)
             or not np.all(model.actuator_gear[:, 1:] == 0)
         ):
-            raise ValueError("请核对 G1 采样周期和直驱电机传动比")
+            raise ValueError(f"请核对 {robot.spec.label} 采样周期和直驱电机传动比")
 
     def loads(self):
         """两只脚各自与地面的法向力之和 (N)。排除自碰撞和身体其他部位。"""
@@ -120,6 +120,7 @@ class Trace:
     names: list[str]
     version: int
     frames: list[dict]
+    robot: str = DEFAULT
 
     def locate(self, seconds):
         if seconds is None:
@@ -131,18 +132,31 @@ class Trace:
         return min(len(self.frames) - 1, math.floor(seconds / DT + 0.5 + 1e-9) - 1)
 
 
-def parse(stream, names):
+def parse(stream, names=None, *, robot=None):
     reader = csv.reader(stream, strict=True)
     try:
         header = next(reader, None)
-        if header == columns(names, version=1):
-            version = 1
-        elif header == columns(names, version=LAB_VERSION):
-            version = LAB_VERSION
-        elif header == columns(names):
-            version = VERSION
-        else:
-            raise ValueError("需要 walk 导出的 G1 步态 CSV，请检查 29 个关节名称、顺序与格式版本")
+        # 先筛选长度，再严格核对名称与顺序。处理 T1 的文件时无需预装 G1，反之亦然。
+        from .geometry import joint_names
+
+        candidates = []
+        for key in ROBOTS if robot is None else [robot]:
+            spec = get_robot(key)
+            if not header or len(header) not in {
+                len(columns([""] * spec.axes, version=v)) for v in (1, VERSION, LAB_VERSION)
+            }:
+                continue
+            if not (spec.assets / spec.scene).is_file():
+                continue
+            expected = joint_names(key)
+            if names is not None and list(names) != expected:
+                continue
+            for version in (1, VERSION, LAB_VERSION):
+                if header == columns(expected, version=version):
+                    candidates.append((key, expected, version))
+        if len(candidates) != 1:
+            raise ValueError("无法唯一匹配 CSV 的关节名称、顺序与格式，请核对 --robot 和模型资源")
+        robot, names, version = candidates[0]
         frames = []
         for row in reader:
             try:
@@ -158,7 +172,7 @@ def parse(stream, names):
         raise ValueError(f"CSV 第 {reader.line_num} 行，无法解析数据") from exc
     if not frames:
         raise ValueError("步态记录没有采样")
-    return Trace(list(names), version, frames)
+    return Trace(names, version, frames, robot)
 
 
 def decode(row, version, tick, count):

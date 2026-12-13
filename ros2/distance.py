@@ -32,12 +32,19 @@ def feedback(stamp, xyz, wxyz, velocity):
     return Feedback(stamp, *xyz, yaw, up, math.hypot(*velocity[:2]))
 
 
+def travel_budget(distance):
+    """从首条里程计开始计时。单位为仿真秒。"""
+    return 12 + 5 * distance
+
+
 class DistanceGoal:
-    def __init__(self, distance, now):
+    def __init__(self, distance, now, *, approach=0.30, brake=BRAKE_M, fall_height=0.48):
         if not 0.5 <= distance <= 5:
             raise ValueError("距离应在 0.5 至 5 m 之间")
         self.distance = distance
+        self.approach, self.brake, self.fall_height = approach, brake, fall_height
         self.started = now
+        self.first_stamp = None
         self.phase = "waiting"
         self.current = self.origin = None
         self.last_wall = self.still_since = self.braked_at = None
@@ -65,9 +72,11 @@ class DistanceGoal:
                 return
             if f.stamp == self.current.stamp:
                 return  # 重复帧不能延长反馈有效期
-        if f.up < 0.5 or f.z < 0.48:
+        if f.up < 0.5 or f.z < self.fall_height:
             self.finish("fallen")
             return
+        if self.first_stamp is None:
+            self.first_stamp = f.stamp
         self.last_wall = now
         self.current = f
         if f.speed >= 0.1:
@@ -84,12 +93,14 @@ class DistanceGoal:
         if self.done:
             return STOP
         f = self.current
-        if now - self.started > 12 + 5 * self.distance:
-            return self.finish("timeout")
         if f is None:
             return self.finish("no_feedback") if now - self.started > 6 else STOP
         if now - self.last_wall >= STALE_S:
             return self.finish("stale")
+        # 行程按里程计的仿真时间计量。CPU 跑得慢时仍有相同的迈步时间。
+        # 上面的反馈超时继续按真实时间计算，包括暂停或连续重复同一帧的情况。
+        if f.stamp - self.first_stamp > travel_budget(self.distance):
+            return self.finish("timeout")
         still = 0 if self.still_since is None else f.stamp - self.still_since
         if self.phase == "waiting":
             if still < 0.30:
@@ -97,12 +108,12 @@ class DistanceGoal:
             self.origin = f
             self.phase = "walking"
         remaining = self.distance - self.forward
-        if self.phase == "walking" and remaining > BRAKE_M:
+        if self.phase == "walking" and remaining > self.brake:
             angle = self.origin.yaw - f.yaw
             angle = math.atan2(math.sin(angle), math.cos(angle))
-            # 这份 G1 策略在很小的前进指令下不会迈步。靠近目标时减速到 0.30 m/s。
+            # 保留机型能稳定迈步的接近速度，进入刹车距离后只发零指令。
             return (
-                min(0.5, max(0.30, 1.3 * remaining)),
+                min(0.5, max(self.approach, 1.3 * remaining)),
                 min(0.08, max(-0.08, -0.95 * self.lateral)),
                 min(0.12, max(-0.12, 1.5 * angle)),
             )

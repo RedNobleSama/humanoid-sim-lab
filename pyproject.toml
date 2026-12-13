@@ -1,7 +1,7 @@
 [project]
 name = "humanoid-sim-lab"
 version = "0.1.0"
-description = "A CPU-friendly Unitree G1 simulation and ROS 2 teaching lab"
+description = "A CPU-friendly multi-brand humanoid simulation and ROS 2 teaching lab"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "mujoco==3.12.0",

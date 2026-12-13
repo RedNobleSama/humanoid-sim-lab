@@ -9,11 +9,12 @@ import platform
 import re
 import secrets
 import subprocess
-import sys
 from datetime import datetime
 from importlib import metadata
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+from robots import DEFAULT, add_robot, get_robot
 
 ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / "runs/experiments"
@@ -23,7 +24,7 @@ TASK_PARAMS = {
     "compare": {"speed", "seconds", "backend"},
     "study": set(),
 }
-LIMITS = {"speed": (-0.5, 1.0), "lateral": (-0.3, 0.3), "yaw": (-0.2, 0.2)}
+COMMANDS = ("speed", "lateral", "yaw")
 
 
 def digest(path):
@@ -40,18 +41,30 @@ def git(*args):
         return None
 
 
-def versions(task):
+def versions(task, robot=DEFAULT):
     """只记录复测所需的信息，避开绝对路径、账户和环境变量。"""
     compare = task == "compare"
-    assets = ROOT / ".local/unitree"
-    files = ["policy.onnx", "deploy.yaml", "g1_29dof.xml", "scene_29dof.xml"]
-    locks = ["scripts/assets.lock.json", "uv.lock"]
-    sources = ["sim", "lab/archive.py", "lab/policy.py", "lab/robot.py"]
+    spec = get_robot(robot)
+    assets = spec.assets
+    manifest = json.loads(spec.manifest.read_text())
+    files = [name for name in manifest["files"] if name.endswith((".pt", ".onnx", ".xml", ".yaml"))]
+    locks = [spec.lock, "uv.lock"]
+    sources = [
+        "sim",
+        "lab/archive.py",
+        "lab/robot.py",
+        "robots/__init__.py",
+        "robots/spec.py",
+        "robots/control.py",
+        *spec.sources,
+    ]
     env = ROOT / ".venv"
     names = {"mujoco", "numpy", "onnxruntime", "pyyaml"}
     if compare:
         locks += ["isaac/assets.lock.json", "isaac/uv.lock"]
         sources += ["isaac/compare.py", "isaac/cpu_physx.py", "isaac/measure.py", "isaac/drive.py"]
+        if spec.key == "t1":
+            sources.append("isaac/booster.py")
         names |= {"isaaclab", "torch", "newton", "ovphysx", "warp-lang", "mujoco-warp"}
         env = ROOT / ".local/isaac-venv"
     else:
@@ -80,13 +93,18 @@ def validate(task, params):
     if (
         task not in TASK_PARAMS
         or not isinstance(params, dict)
-        or params.keys() != TASK_PARAMS[task]
+        or (params.keys() - {"robot"}) != TASK_PARAMS[task]
     ):
         raise ValueError("未知实验或参数不完整")
+    spec = get_robot(params.get("robot", DEFAULT))
+    limits = dict(zip(COMMANDS, spec.limits, strict=True))
     for key, value in params.items():
+        if key == "robot":
+            continue
         if key == "backend":
             if value not in ("physx", "newton"):
                 raise ValueError("物理后端仅支持 physx 或 newton")
+            spec.validate(value)
         elif key == "passive":
             if not isinstance(value, bool):
                 raise ValueError("撤力开关无效")
@@ -94,9 +112,9 @@ def validate(task, params):
             raise ValueError(f"{key} 必须为有限数值")
         elif key == "seconds" and value < 0.02:
             raise ValueError("时长不能小于 0.02 秒")
-        elif key in LIMITS and not LIMITS[key][0] <= value <= LIMITS[key][1]:
-            raise ValueError(f"{key} 超出策略范围 {LIMITS[key]}")
-    if params.get("passive") and any(params[k] for k in LIMITS):
+        elif key in limits and not limits[key][0] <= value <= limits[key][1]:
+            raise ValueError(f"{key} 超出策略范围 {limits[key]}")
+    if params.get("passive") and any(params[k] for k in COMMANDS):
         raise ValueError("撤力实验不接收速度指令")
 
 
@@ -161,7 +179,7 @@ def invoke(task, params, target):
         else:
             command += ["--" + name, str(params[name])]
     if task != "compare":  # compare 内部已核对两份资源清单
-        subprocess.run([sys.executable, "scripts/assets.py", "--offline"], cwd=ROOT, check=True)
+        get_robot(params.get("robot", DEFAULT)).check_assets()
     result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, check=False)
     if result.returncode:
         raise ValueError((result.stderr or result.stdout or "仿真失败").strip())
@@ -220,13 +238,14 @@ def run(task, params, previous=None):
     validate(task, params)
     now = datetime.now().astimezone()
     run_id = f"{now:%Y%m%d-%H%M%S}-{task}-{secrets.token_hex(3)}"
-    env = versions(task)
+    env = versions(task, params.get("robot", DEFAULT))
     changed = []
     if previous:
         changed = [k for k, v in env.items() if previous["environment"].get(k) != v]
         if changed:
             print("注意，当前环境与原记录有差异。变更项为 " + "、".join(changed))
-    print(f"开始 {run_id}，使用当前工作区运行。", flush=True)
+    spec = get_robot(params.get("robot", DEFAULT))
+    print(f"开始 {run_id}，{spec.label}，使用当前工作区运行。", flush=True)
     STORE.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(prefix=".running-", dir=STORE) as temp:
         folder = Path(temp)
@@ -309,7 +328,8 @@ def listing():
                 label = f"{params['backend']} {params['speed']:g} m/s，{params['seconds']:g} s"
             else:
                 label = "行走与站立对照"
-            print(f"{run_id}  {revision}  {label}{source}")
+            robot = get_robot(params.get("robot", DEFAULT))
+            print(f"{run_id}  {revision}  {robot.label}  {label}{source}")
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             print(f"{run_id}  无法核对记录  {error}")
     if ids:
@@ -323,6 +343,7 @@ def main():
     tasks = record.add_subparsers(dest="task", required=True)
     for name in TASK_PARAMS:
         task = tasks.add_parser(name)
+        add_robot(task)
         if name in ("walk", "compare"):
             task.add_argument("--seconds", type=float, default=6.0)
             task.add_argument("--speed", type=float)

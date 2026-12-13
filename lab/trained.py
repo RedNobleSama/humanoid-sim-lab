@@ -3,6 +3,8 @@
 import json
 import re
 
+from robots import get_robot
+
 from . import archive
 
 STORE = archive.ROOT / "runs/gaits"
@@ -66,12 +68,16 @@ def attach(parser):
     parser.add_argument(
         "--policy",
         default="expert",
-        help="expert 使用宇树策略，student 使用最新本地学生策略，也可指定训练编号",
+        help="expert 使用机型官方策略，student 使用最新本地学生策略，也可指定训练编号",
     )
 
 
 def select(parser, args):
     try:
+        if hasattr(args, "robot"):
+            spec = get_robot(args.robot)
+            spec.validate(getattr(args, "backend", "mujoco"), student=args.policy != "expert")
+            spec.check_assets()
         path = model(args.policy)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
