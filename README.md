@@ -76,6 +76,8 @@ cd humanoid-sim-lab
 
 [查看本地训练报告](http://127.0.0.1:8929/training) · [第一轮三维回放](http://127.0.0.1:8929/replay#first) · [最终步态](http://127.0.0.1:8929/replay#student) · [第八课](docs/lessons.md#lesson-8)
 
+有本地学生策略后，运行 `./sim stress`。打开[扰动实验](http://127.0.0.1:8929/stress)，选择「关节目标晚 40 ms」，分别回放两条轨迹。用 `./sim stress --repeat latest --case act40` 可以重跑同一组初态。详见[第九课](docs/lessons.md#lesson-9)。
+
 ## 一次只学一件事
 
 | 想弄懂的问题 | 首次准备 | 每次运行 |
