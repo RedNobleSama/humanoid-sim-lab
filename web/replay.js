@@ -117,7 +117,13 @@
       }
     }
     $("one").hidden = frames.length < 50;
-    if (data.version === 1) {
+    if (data.mission) {
+      const m = data.mission;
+      $("exercise").textContent =
+        m.test === "loss"
+          ? "选择「中断」和「零速」，观察当时的机身速度。反馈在「恢复」时重新发布，控制器应保持零速。延迟按墙钟计算，时间轴按仿真时间显示。"
+          : "比较「零速」和「判定」两帧。前者是仿真收到停车指令的时刻，后者是节点评估终点的时刻。两次前向读数之差就是停车期间继续移动的距离。";
+    } else if (data.version === 1) {
       $("exercise").textContent = "对比第 1 秒和末帧的世界 X。用「全部 29 轴」查看两膝的弯曲角度。";
     } else if (!frames[0].active) {
       $("exercise").textContent =
@@ -277,6 +283,57 @@
       c.stroke();
     }
   }
+  function missionPanel() {
+    const m = data.mission;
+    $("mission").hidden = !m;
+    if (!m) return;
+    const loss = m.test === "loss";
+    const labels = {
+      start: "起步",
+      slow: "减速",
+      zero: "零速",
+      loss: "中断",
+      restore: "恢复",
+      judged: "判定",
+    };
+    $("goalState").textContent = loss
+      ? "反馈中断 · " +
+        (m.zero_delay_s == null ? "未收到零指令" : fmt(m.zero_delay_s, 3) + " s 后收到零速")
+      : "终点误差 " +
+        fmt(100 * m.error_m, 2) +
+        " cm · " +
+        (m.status === "reached" ? "已到达" : m.status);
+    const times = { ...m.events_s };
+    if (!loss && m.last_odom_s != null) times.judged = m.last_odom_s;
+    $("events").replaceChildren();
+    for (const [name, time] of Object.entries(times).sort((a, b) => a[1] - b[1])) {
+      const n = data.frames.findIndex((f) => Math.abs(f.t - time) < 1e-6);
+      if (n < 0) continue;
+      const button = document.createElement("button");
+      button.textContent = labels[name];
+      button.title = fmt(time, 2) + " s";
+      button.dataset.tick = n;
+      button.onclick = () => seek(n);
+      $("events").append(button);
+    }
+  }
+  function showMission(f) {
+    const m = data.mission;
+    if (!m) return;
+    let text = "等待站定";
+    if (m.origin_xy_yaw && f.t >= m.start_s - 1e-8) {
+      const [x, y, a] = m.origin_xy_yaw,
+        dx = f.position[0] - x,
+        dy = f.position[1] - y;
+      const progress = dx * Math.cos(a) + dy * Math.sin(a);
+      const lateral = -dx * Math.sin(a) + dy * Math.cos(a);
+      text = "前进 " + fmt(progress) + " m　侧移 " + fmt(lateral) + " m";
+    }
+    $("progress").textContent = text + "　指令 " + fmt(f.cmd[0], 2) + " m/s";
+    for (const button of $("events").children) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.tick) === index));
+    }
+  }
   function show(i) {
     index = Math.max(0, Math.min(i, data.frames.length - 1));
     const f = data.frames[index];
@@ -311,6 +368,7 @@
       line("机身线速度 (m/s)", f.velocity),
       line("指令 vx, vy (m/s), wz (rad/s)", f.cmd),
     ].join("\n");
+    showMission(f);
     pose.show(index, joint, labels[joint]);
     drawGraph(index);
   }
@@ -384,7 +442,11 @@
         "　·　50 Hz　·　" +
         fmt(data.frames.at(-1).t, 2) +
         " s　·　" +
-        (f.active === false ? "电机关闭" : "指令 " + fmt(f.cmd[0], 2) + " m/s");
+        (f.active === false
+          ? "电机关闭"
+          : data.frames.some((g) => g.cmd.some((v, i) => v !== f.cmd[i]))
+            ? "变速指令"
+            : "前向 " + fmt(f.cmd[0], 2) + " m/s");
       $("archive").value = which.includes("-walk-") ? which : "";
       for (const b of document.querySelectorAll("[data-key]"))
         b.setAttribute("aria-pressed", String(b.dataset.key === key));
@@ -403,6 +465,7 @@
       $("notice").hidden = true;
       $("content").hidden = false;
       pose.load(data, model);
+      missionPanel();
       fillJoints();
       selectJoint(joint);
       if (!offline && location.hash !== "#" + which) history.replaceState(null, "", "#" + which);

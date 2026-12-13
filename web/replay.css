@@ -802,3 +802,35 @@ tr:hover {
     position: static;
   }
 }
+
+#mission {
+  background: #e2f1ea;
+  padding: 12px 16px;
+  margin: 0 0 13px;
+  border-radius: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#mission .line {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#progress {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#events button[aria-pressed="true"] {
+  background: var(--green);
+  color: white;
+}
+@media (max-width: 600px) {
+  #mission .line {
+    gap: 5px;
+  }
+  #events button {
+    padding: 4px 5px;
+  }
+}

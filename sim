@@ -28,6 +28,7 @@ G1 人形机器人实验室 · 只控制仿真
   ./sim setup-ros            下载 ROS 2 Jazzy 官方镜像
   ./sim ros                  带 ROS 2 的实验台，端口 8930，可用 --headless
   ./sim ros2 topic list      在另一个终端使用 ROS 2
+  ./sim ros-goal             按里程计前进 2 m，支持 --check-loss、--live 和 --html
   ./sim ros-check            测试真实 ROS 2 话题往返与超时停车
   ./sim setup-lab            安装独立的 Isaac Lab 3 CPU 环境
   ./sim train g1 3           G1 平地 PPO 训练 3 轮（Newton）
@@ -133,6 +134,7 @@ case "$command_name" in
         fi
         flags=(-i); if [[ -t 0 && -t 1 ]]; then flags+=(-t); fi
         exec docker exec "${flags[@]}" "$container" /ros_entrypoint.sh ros2 "$@" ;;
+    ros-goal) exec "$python_bin" -m lab.goal "$@" ;;
     ros-check) exec "$python_bin" -m lab.ros ;;
     *) echo "未识别的命令 $command_name，运行 ./sim help 查看用法。" >&2; exit 2 ;;
 esac

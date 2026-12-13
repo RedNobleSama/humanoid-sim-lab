@@ -70,7 +70,9 @@ class G1Bridge(Node):
         orientation.w, orientation.x, orientation.y, orientation.z = data["quaternion"]
         put3(odom.twist.twist.linear, data["linear"])
         put3(odom.twist.twist.angular, data["angular"])
-        self.odom.publish(odom)
+        # 故障练习只中断里程计。时钟、关节、惯性与命令通道继续运行。
+        if data.get("send_odom", True):
+            self.odom.publish(odom)
 
         tf = TransformStamped()
         tf.header = odom.header
