@@ -676,7 +676,7 @@ dialog a {
   text-align: center;
   margin-top: 7px;
 }
-@media (max-width: 1060px) {
+@media (max-width: 1120px) {
   .stack {
     display: none;
   }
@@ -685,7 +685,7 @@ dialog a {
     margin-left: 0;
   }
 }
-@media (max-width: 866px) {
+@media (max-width: 924px) {
   .bar {
     height: auto;
     flex-wrap: wrap;
@@ -712,5 +712,12 @@ dialog a {
   }
   .tools {
     gap: 5px;
+  }
+}
+
+@media (max-width: 420px) {
+  .resources a {
+    padding: 6px 2px;
+    font-size: 12px;
   }
 }

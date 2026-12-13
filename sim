@@ -37,6 +37,7 @@ G1 人形机器人实验室 · 只控制仿真
   ./sim compare              同一份策略，比较 MuJoCo 和 Isaac Lab / PhysX
   ./sim compare --html runs/paths.html  导出可离线拖动的轨迹图
   ./sim compare --backend newton  改用 Newton / MJWarp
+  ./sim regress              四种步态的跨仿真回归，支持 --backend both 或 --verify 目录
   ./sim tensorboard          查看本地训练曲线
 HELP
         exit 0 ;;
@@ -59,6 +60,14 @@ HELP
         uv sync --project isaac --frozen --python 3.12
         uv pip check --python "$lab_env/bin/python"
         exec "$lab_env/bin/python" scripts/assets.py --isaac ;;
+    regress)
+        if [[ ! -x "$python_bin" ]]; then echo '请先执行 ./sim setup' >&2; exit 1; fi
+        for arg in "$@"; do
+            case "$arg" in
+                --verify|--verify=*|-h|--help) exec "$python_bin" -m isaac.regression "$@" ;;
+            esac
+        done
+        ;&
     train|tensorboard|compare)
         if [[ ! -x "$lab_env/bin/isaaclab" ]]; then
             echo '请先执行 ./sim setup-lab' >&2; exit 1
@@ -70,8 +79,11 @@ HELP
         if [[ "$command_name" != tensorboard ]]; then
             "$lab_env/bin/python" scripts/assets.py --isaac --offline
         fi
-        if [[ "$command_name" == compare ]]; then
+        if [[ "$command_name" == compare || "$command_name" == regress ]]; then
             "$lab_env/bin/python" scripts/assets.py --offline
+            if [[ "$command_name" == regress ]]; then
+                exec "$lab_env/bin/python" -m isaac.regression "$@"
+            fi
             exec "$lab_env/bin/python" -m isaac.compare "$@"
         fi
         if [[ "$command_name" == tensorboard ]]; then

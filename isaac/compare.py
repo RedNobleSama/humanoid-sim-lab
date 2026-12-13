@@ -21,6 +21,7 @@ from isaaclab_assets.robots.unitree import G1_29DOF_CFG
 from lab.policy import VelocityPolicy
 from lab.robot import Robot
 
+from .measure import pose
 from .report import write_report
 
 
@@ -77,12 +78,12 @@ def make_physics(backend):
     )
 
 
-def compare(steps, speed, reference, backend):
+def rollout(steps, speed, reference, backend, *, turn=0.0, stop_on_fall=True):
     dt = reference.model.opt.timestep
     physics = make_physics(backend)
     cfg = SimulationCfg(device="cpu", dt=dt, use_newton_actuators=False, physics=physics)
     other = VelocityPolicy()
-    velocity = other.command((speed, 0.0, 0.0))
+    velocity = other.command((speed, 0.0, turn))
     effort_limits = reference.model.actuator_ctrlrange.T
     rows = []
     with build_simulation_context(sim_cfg=cfg, add_ground_plane=True) as sim:
@@ -116,22 +117,32 @@ def compare(steps, speed, reference, backend):
                 sim.step(render=False)
                 robot.update(dt)
             native = reference.data.qpos[:3]
-            lab_pose = data.root_link_pose_w.torch[0, :3].numpy()
-            if not np.isfinite(lab_pose).all():
-                raise FloatingPointError("Isaac Lab 基座姿态无效")
-            row = [round((i + 1) * reference.dt, 5), *native.tolist(), *lab_pose.tolist()]
+            lab_root = data.root_link_pose_w.torch[0].numpy()
+            lab_pose = lab_root[:3]
+            w, x, y, z = reference.data.qpos[3:7]
+            row = [
+                round((i + 1) * reference.dt, 5),
+                *pose(native, (x, y, z, w)),
+                *pose(lab_pose, lab_root[3:]),
+            ]
             rows.append(row)
             if (i + 1) % 50 == 0 or i + 1 == steps:
                 print(
                     f"{row[0]:5.2f} s    MuJoCo x={native[0]:6.3f} m    Isaac Lab x={lab_pose[0]:6.3f} m"
                 )
-            if (
+            if stop_on_fall and (
                 reference.fallen
                 or lab_pose[2] < 0.48
                 or data.projected_gravity_b.torch[0, 2] > -0.5
             ):
                 raise RuntimeError(f"{row[0]:.2f} 秒时有模型失稳，试着降低速度")
     return rows
+
+
+def compare(steps, speed, reference, backend):
+    # 保留早期报告的 7 列协议，标准化回归额外保留航向和竖直方向余弦。
+    rows = rollout(steps, speed, reference, backend)
+    return [row[:4] + row[6:9] for row in rows]
 
 
 def main():

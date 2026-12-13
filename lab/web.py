@@ -13,6 +13,8 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 from PIL import Image
 
+from isaac import regression
+
 from . import geometry, guide, replay, study
 from .render import Camera
 from .robot import STOP, Robot
@@ -234,6 +236,15 @@ async def static(request):
     name = request.path[1:] or "index.html"
     if name == "favicon.ico":
         return web.Response(status=204)
+    if name == "regress":
+        try:
+            html = await asyncio.to_thread(regression.latest_page)
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            return web.Response(
+                status=422,
+                text="最近的回归记录无法核对，请用 ./sim regress --verify 结果目录 检查。",
+            )
+        return web.Response(text=html, content_type="text/html")
     if name == "replay":
         return web.Response(text=replay.page(), content_type="text/html")
     if name in guide.PAGES:
@@ -246,6 +257,8 @@ async def static(request):
         "study.js",
         "guide.css",
         "guide.js",
+        "regression.js",
+        "regression.css",
         "replay.js",
         "replay.css",
         "pose.js",

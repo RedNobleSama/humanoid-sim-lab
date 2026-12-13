@@ -51,7 +51,7 @@ def versions(task):
     names = {"mujoco", "numpy", "onnxruntime", "pyyaml"}
     if compare:
         locks += ["isaac/assets.lock.json", "isaac/uv.lock"]
-        sources += ["isaac/compare.py", "isaac/cpu_physx.py"]
+        sources += ["isaac/compare.py", "isaac/cpu_physx.py", "isaac/measure.py"]
         names |= {"isaaclab", "torch", "newton", "ovphysx", "warp-lang", "mujoco-warp"}
         env = ROOT / ".local/isaac-venv"
     else:
