@@ -34,6 +34,7 @@ G1 人形机器人实验室 · 只控制仿真
   ./sim ros2 topic list      在另一个终端使用 ROS 2
   ./sim ros-goal             按里程计前进 2 m，支持 --check-loss、--live 和 --html
   ./sim ros-check            测试真实 ROS 2 话题往返与超时停车
+  ./sim ros-goal --backend physx  切换到独立 PhysX，复用定距节点
   ./sim setup-lab            安装独立的 Isaac Lab 3 CPU 环境
   ./sim train g1 3           G1 平地 PPO 训练 3 轮（Newton）
   ./sim train g1 3 physx     使用独立 PhysX CPU 后端训练
@@ -65,13 +66,32 @@ HELP
         uv sync --project isaac --frozen --python 3.12
         uv pip check --python "$lab_env/bin/python"
         exec "$lab_env/bin/python" scripts/assets.py --isaac ;;
-    regress)
+    regress|ros-check|ros-goal)
         if [[ ! -x "$python_bin" ]]; then echo '请先执行 ./sim setup' >&2; exit 1; fi
-        for arg in "$@"; do
-            case "$arg" in
-                --verify|--verify=*|-h|--help) exec "$python_bin" -m isaac.regression "$@" ;;
-            esac
-        done
+        if [[ "$command_name" == regress ]]; then
+            for arg in "$@"; do
+                case "$arg" in
+                    --verify|--verify=*|-h|--help) exec "$python_bin" -m isaac.regression "$@" ;;
+                esac
+            done
+        else
+            module=lab.goal
+            if [[ "$command_name" == ros-check ]]; then module=lab.ros; fi
+            # 逐个读取参数，避免把输出路径中的文字当成后端选择。
+            previous=""
+            backend=mujoco
+            for arg in "$@"; do
+                if [[ "$previous" == --backend ]]; then backend="$arg"; fi
+                case "$arg" in
+                    --backend=*) backend="${arg#--backend=}" ;;
+                    -h|--help) exec "$python_bin" -m "$module" "$@" ;;
+                esac
+                previous="$arg"
+            done
+            if [[ "$backend" != physx && "$backend" != newton ]]; then
+                exec "$python_bin" -u -m "$module" "$@"
+            fi
+        fi
         ;&
     train|tensorboard|compare|cartpole|imitate)
         if [[ ! -x "$lab_env/bin/isaaclab" ]]; then
@@ -83,6 +103,10 @@ HELP
         export WANDB_MODE=disabled ISAACSIM_ASSET_ROOT="$PWD/.local/isaac-assets"
         if [[ "$command_name" != tensorboard ]]; then
             "$lab_env/bin/python" scripts/assets.py --isaac --offline
+        fi
+        if [[ "$command_name" == ros-check || "$command_name" == ros-goal ]]; then
+            "$lab_env/bin/python" scripts/assets.py --offline
+            exec "$lab_env/bin/python" -u -m "$module" "$@"
         fi
         if [[ "$command_name" == imitate ]]; then
             "$lab_env/bin/python" scripts/assets.py --offline
@@ -160,7 +184,5 @@ case "$command_name" in
         fi
         flags=(-i); if [[ -t 0 && -t 1 ]]; then flags+=(-t); fi
         exec docker exec "${flags[@]}" "$container" /ros_entrypoint.sh ros2 "$@" ;;
-    ros-goal) exec "$python_bin" -m lab.goal "$@" ;;
-    ros-check) exec "$python_bin" -m lab.ros ;;
     *) echo "未识别的命令 $command_name，运行 ./sim help 查看用法。" >&2; exit 2 ;;
 esac

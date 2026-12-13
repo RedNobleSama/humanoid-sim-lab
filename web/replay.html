@@ -71,6 +71,7 @@
           <div id="feet" class="line">
             <span id="left"></span><span id="right"></span><b id="phase"></b>
           </div>
+          <p id="noForces" hidden>此后端未采集足底力。图中显示实测关节角、目标角和限幅后的力矩。</p>
           <p id="legacy" hidden>旧版没有基座朝向、目标角、力矩和足底受力。保留原始位置、速度和关节角。重新运行 <code>./sim record walk</code> 可生成新版数据。</p>
         </section>
       </div>
@@ -99,12 +100,13 @@
       <details><summary>查看基座状态与采样说明</summary>
         <div id="base"></div>
         <p>时间轴从 0.02 s 开始，每帧对应 10 个物理步。按空格播放或暂停，左右方向键每次移动 20 ms。单击曲线也可以直接定位。每个采样点保留当时的读数，播放时可能跳过部分显示帧。</p>
+        <p id="labMethod" hidden>本记录的位姿和速度来自独立的 Isaac Lab 后端。三维回放将骨盆位姿和 29 个关节角投到同名的 MuJoCo 模型上，不包含额外的手指关节。图中力矩取最后一个物理子步施加的值。缺少足底接触数据，无法据此判断支撑相。</p>
         <p id="method">三维姿态由已保存的骨盆位置、四元数和 29 个关节角通过 MuJoCo 正向运动学计算。只读回放不重新推理，也不改变实验台的状态。青色圆环标记关节原点。足底色条表示该脚与地面间的总法向力超过 1 N。小于等于 1 N 只代表该脚在此采样时刻未达到判据。撤力时没有有效的目标角，电机力矩为零，碰撞仍可产生外力。</p>
         <p id="controlNote">目标角是当前控制周期采用的指令。实测角度与足底力取周期末的状态。力矩是最近一个物理子步的电机指令经模型限幅后的读数。角度和力矩用不同纵轴，上下共用同一时间轴。</p>
         <p id="recordHelp">本地步态可用 <code>./sim record walk --speed 0.5 --seconds 6</code> 生成，刷新本页后从「本地归档」选择。教学样例由独立仿真实例计算，不写入本地历史。</p>
       </details>
       <details id="license" hidden><summary>Unitree G1 模型许可</summary><pre id="terms"></pre></details>
-      <footer>Unitree G1　 /　MuJoCo　 /　只读回放　 /　仅用于仿真</footer>
+      <footer>Unitree G1　 /　<span id="engine">MuJoCo</span>　 /　只读回放　 /　仅用于仿真</footer>
     </div>
   </main>
   <dialog id="all" aria-labelledby="allTitle">

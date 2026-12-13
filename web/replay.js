@@ -99,10 +99,9 @@
     const side = right ? 1 : 0,
       foot = right ? "右脚" : "左脚";
     const loaded = (f) => f.feet[side] > data.limit;
-    const off =
-      data.version === 1
-        ? -1
-        : frames.findIndex((f, i) => i > 0 && loaded(frames[i - 1]) && !loaded(f));
+    const off = !frames[0].feet
+      ? -1
+      : frames.findIndex((f, i) => i > 0 && loaded(frames[i - 1]) && !loaded(f));
     const on = off < 0 ? -1 : frames.findIndex((f, i) => i > off && loaded(f));
     for (const [id, n, text] of [
       ["off", off, "卸载"],
@@ -125,6 +124,8 @@
           : "比较「零速」和「判定」两帧。前者是仿真收到停车指令的时刻，后者是节点评估终点的时刻。两次前向读数之差就是停车期间继续移动的距离。";
     } else if (data.version === 1) {
       $("exercise").textContent = "对比第 1 秒和末帧的世界 X。用「全部 29 轴」查看两膝的弯曲角度。";
+    } else if (!frames[0].feet) {
+      $("exercise").textContent = "对比目标角与实测角，观察力矩如何随跟踪误差变化。";
     } else if (!frames[0].active) {
       $("exercise").textContent =
         "拖到 0.32 s 附近，观察骨盆高度。电机力矩始终为零，为什么脚下仍可能出现接触力？";
@@ -163,7 +164,7 @@
     const x = (i) => x0 + (x1 - x0) * (n === 1 ? 0.5 : i / (n - 1));
     const signals = data.version > 1;
     const axis = h - 18;
-    const bottom = signals ? axis - 49 : axis - 7;
+    const bottom = frames[0].feet ? axis - 49 : axis - 7;
     const markers = [];
     c.font = "11px system-ui";
     c.lineWidth = 1;
@@ -239,6 +240,8 @@
     ]);
     if (signals) {
       lane(first + 22, bottom, [{ values: frames.map((f) => f.effort[joint]), color: colors[2] }]);
+    }
+    if (frames[0].feet) {
       for (let side = 0; side < 2; side++) {
         const top = bottom + 14 + side * 17;
         c.textAlign = "right";
@@ -347,6 +350,8 @@
     if (data.version > 1) {
       $("target").textContent = f.active ? fmt(f.target[joint], 4) : "已关闭";
       $("effort").textContent = fmt(f.effort[joint], 2);
+    }
+    if (f.feet) {
       const loaded = f.feet.map((n) => n > data.limit);
       for (const [side, id] of ["left", "right"].entries()) {
         $(id).textContent = (side ? "右脚 " : "左脚 ") + fmt(f.feet[side], 1) + " N";
@@ -461,11 +466,19 @@
       for (const b of document.querySelectorAll("[data-key]"))
         b.setAttribute("aria-pressed", String(b.dataset.key === key));
       const legacy = data.version === 1;
-      for (const id of ["targetCol", "effortCol", "feet", "method", "controlNote", "license"])
-        $(id).hidden = legacy;
+      const backend = f.backend;
+      $("engine").textContent =
+        backend === "physx" ? "独立 PhysX" : backend === "newton" ? "Newton / MJWarp" : "MuJoCo";
+      for (const id of ["targetCol", "effortCol", "license"]) $(id).hidden = legacy;
+      for (const id of ["method", "controlNote", "feet"]) $(id).hidden = !f.feet;
+      $("noForces").hidden = $("labMethod").hidden = !backend;
       chart.setAttribute(
         "aria-label",
-        legacy ? "实测关节角曲线，可拖动定位" : "实测角、目标角、力矩和双脚接触区间，可拖动定位",
+        legacy
+          ? "实测关节角曲线，可拖动定位"
+          : backend
+            ? "实测角、目标角和力矩，可拖动定位"
+            : "实测角、目标角、力矩和双脚接触区间，可拖动定位",
       );
       $("terms").textContent = legacy ? "" : model.license;
       $("legacy").hidden = !legacy;

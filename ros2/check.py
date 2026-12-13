@@ -42,23 +42,54 @@ def main():
         clock = seen["/clock"].clock
         return clock.sec + clock.nanosec * 1e-9
 
+    def synchronized():
+        if len(seen) != len(topics) or not seen["/tf"].transforms:
+            return False
+        clock = seen["/clock"].clock
+        return seen["/tf"].transforms[0].header.stamp == clock and all(
+            seen[key].header.stamp == clock for key in ["/joint_states", "/odom", "/imu/data"]
+        )
+
+    def validate():
+        joints = seen["/joint_states"]
+        assert len(set(joints.name)) == len(joints.name) == 29
+        assert "left_knee_joint" in joints.name
+        for values in [joints.position, joints.velocity, joints.effort]:
+            assert len(values) == 29 and all(map(math.isfinite, values))
+        assert any(abs(v) > 0.1 for v in joints.effort), "没有读到实际关节力矩"
+        odom, imu, tf = seen["/odom"], seen["/imu/data"], seen["/tf"].transforms[0]
+        assert tf.header.frame_id == odom.header.frame_id == "odom"
+        assert tf.child_frame_id == odom.child_frame_id == imu.header.frame_id == "pelvis"
+        quat = odom.pose.pose.orientation
+        assert quat == imu.orientation == tf.transform.rotation
+        assert math.isclose(math.hypot(quat.w, quat.x, quat.y, quat.z), 1, abs_tol=1e-6)
+        assert imu.angular_velocity == odom.twist.twist.angular
+        for axis in ("x", "y", "z"):
+            assert getattr(odom.pose.pose.position, axis) == getattr(tf.transform.translation, axis)
+            for vector in (
+                tf.transform.translation,
+                odom.twist.twist.linear,
+                imu.linear_acceleration,
+                imu.angular_velocity,
+            ):
+                assert math.isfinite(getattr(vector, axis))
+
     try:
-        spin_until(lambda: len(seen) == len(topics) and pub.get_subscription_count() > 0)
-        assert len(seen["/joint_states"].position) == 29
-        assert "left_knee_joint" in seen["/joint_states"].name
-        assert seen["/tf"].transforms[0].child_frame_id == "pelvis"
-        assert math.isfinite(seen["/imu/data"].linear_acceleration.z)
+        spin_until(lambda: synchronized() and pub.get_subscription_count() > 0)
+        validate()
         t0, x0 = stamp(), seen["/odom"].pose.pose.position.x
         msg = Twist()
         msg.linear.x = 0.5
-        spin_until(lambda: stamp() - t0 >= 2, send=msg)
+        spin_until(lambda: synchronized() and stamp() - t0 >= 2, send=msg)
+        validate()
         dx = seen["/odom"].pose.pose.position.x - x0
         assert 0.45 < dx < 1.4, f"/cmd_vel 未产生预期位移，dx={dx:.3f}"
-        spin_until(lambda: stamp() - t0 >= 3.7)
+        spin_until(lambda: synchronized() and stamp() - t0 >= 3.7)
+        validate()
         v = seen["/odom"].twist.twist.linear.x
         assert abs(v) < 0.12, f"指令失效后未停稳，v={v:.3f}"
         print(
-            f"ROS 2 ✓ 29 轴、IMU、时钟、TF 和里程计已收到。2 秒前移 {dx:.3f} m，超时后 {v:.3f} m/s"
+            f"ROS 2 ✓ 29 轴、IMU、时钟、TF 和里程计同帧一致。2 秒前移 {dx:.3f} m，超时后 {v:.3f} m/s"
         )
     finally:
         node.destroy_node()

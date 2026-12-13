@@ -1,4 +1,4 @@
-"""在独立的 ROS 2 容器与 MuJoCo 中完成定距前进，或验证里程计中断处理。"""
+"""用相同的 ROS 2 定距节点控制不同仿真后端，或验证里程计中断处理。"""
 
 import argparse
 import csv
@@ -9,18 +9,22 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import geometry, replay
-from .robot import STOP, Robot
+from . import archive, backends, geometry, replay, trained
+from .robot import STOP
 from .ros import TIMEOUT, Bridge, ros_exec
-from .trace import Sampler, parse
+from .trace import LAB_VERSION, Sampler, columns, lab_sample, parse
 
 
-def experiment(distance=2.0, *, check_loss=False):
-    robot = Robot()
-    sampler = Sampler(robot)
+def experiment(distance=2.0, *, check_loss=False, backend="mujoco", model_file=None):
+    with backends.simulation(backend, model_file) as robot:
+        return run_node(robot, distance, check_loss, backend)
+
+
+def run_node(robot, distance, check_loss, backend):
+    sampler = Sampler(robot) if backend == "mujoco" else None
     stream = io.StringIO()
     writer = csv.writer(stream)
-    writer.writerow(sampler.header)
+    writer.writerow(sampler.header if sampler else columns(robot.names, version=LAB_VERSION))
     lost = stopped = started = restored = None
     events = {}
     with Bridge(check=True) as bridge:
@@ -62,8 +66,12 @@ def experiment(distance=2.0, *, check_loss=False):
                     robot.step(cmd)
                     if robot.fallen:
                         raise RuntimeError("机器人失稳，本轮未通过")
-                    writer.writerow(sampler.sample(active=True))
                     state = robot.state()
+                    writer.writerow(
+                        sampler.sample(active=True)
+                        if sampler
+                        else lab_sample(state, backend, robot.policy.target)
+                    )
                     if lost is not None and restored is None:
                         state["send_odom"] = False
                     bridge.publish(state)
@@ -80,6 +88,12 @@ def experiment(distance=2.0, *, check_loss=False):
                     process.terminate()
     result["final_planar_speed_m_s"] = math.hypot(*robot.velocity[:2])
     result["events_s"] = events
+    result["backend"] = backend
+    result["policy"] = robot.policy.model_file.parent.name if robot.policy.model_file else "expert"
+    result["policy_sha256"] = archive.digest(
+        robot.policy.model_file or (archive.ROOT / ".local/unitree/policy.onnx")
+    )
+    result["samples"] = robot.ticks
     result["test"] = "loss" if check_loss else "distance"
     if check_loss:
         result["zero_delay_s"] = None if stopped is None else stopped - lost
@@ -104,7 +118,7 @@ def passed(result):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, prog="./sim ros-goal")
+    parser = argparse.ArgumentParser(description=__doc__, prog="./sim ros-goal", allow_abbrev=False)
     parser.add_argument(
         "--distance", type=float, default=2.0, help="目标在起点正前方，范围 0.5 至 5 m"
     )
@@ -118,6 +132,7 @@ def main():
     parser.add_argument("--csv", type=Path, help="保存可回放的 50 Hz 信号与姿态")
     parser.add_argument("--html", type=Path, help="保存可离线旋转的三维回放")
     parser.add_argument("--json", type=Path, help="保存节点状态与测量指标")
+    backends.options(parser)
     args = parser.parse_args()
     if not 0.5 <= args.distance <= 5:
         parser.error("目标距离为 0.5 至 5 m")
@@ -125,13 +140,18 @@ def main():
     if len({p.resolve() for p in paths}) != len(paths) or any(p.exists() for p in paths):
         parser.error("请给每份输出选择不同的新文件名")
     if args.live:
+        if args.backend != "mujoco" or args.policy != "expert":
+            parser.error("实时模式由已启动的实验台选择后端和策略，请去掉 --backend 与 --policy")
         if paths:
             parser.error("实时实验台只打印终端结果，保存文件时请去掉 --live")
         cmd = ros_exec("python3", "/lab/goal.py", "--distance", str(args.distance))
         raise SystemExit(subprocess.call(cmd))
     try:
-        print("正在启动独立的 ROS 2 Jazzy 仿真。", flush=True)
-        result, trace_csv = experiment(args.distance, check_loss=args.check_loss)
+        model = trained.select(parser, args)
+        print(f"正在启动独立的 ROS 2 Jazzy 仿真。物理后端 {args.backend}。", flush=True)
+        result, trace_csv = experiment(
+            args.distance, check_loss=args.check_loss, backend=args.backend, model_file=model
+        )
         for p in paths:
             p.parent.mkdir(exist_ok=True, parents=True)
         if args.csv:
@@ -142,6 +162,7 @@ def main():
             title = (
                 "ROS 2 · 反馈中断练习" if args.check_loss else f"ROS 2 · 前进 {args.distance:g} m"
             )
+            title += " · " + args.backend + (" · 学生" if model else " · 专家")
             payload = replay.payload(
                 data, title, at=result["events_s"].get("zero", data.frames[-1]["t"])
             )

@@ -7,7 +7,8 @@ from dataclasses import dataclass
 import mujoco as mj
 import numpy as np
 
-VERSION = 2
+VERSION = 2  # MuJoCo 完整记录
+LAB_VERSION = 3  # 独立后端没有足底传感器，显式记录后端，省去足底字段
 DT = 0.02
 CONTACT_N = 1.0
 BASE = (
@@ -38,7 +39,27 @@ def columns(names, *, version=VERSION):
     basic = [*BASE, *names]
     if version == 1:
         return basic
-    return [*basic, *EXTRA, *("target_" + n for n in names), *("effort_" + n for n in names)]
+    if version not in (VERSION, LAB_VERSION):
+        raise ValueError("未知的轨迹版本")
+    extras = EXTRA if version == VERSION else (*EXTRA[:6], "backend")
+    return [*basic, *extras, *("target_" + n for n in names), *("effort_" + n for n in names)]
+
+
+def lab_sample(state, backend, target):
+    """v3 保存实际的世界位姿、机身速度和关节信号，缺测的足底力不填零。"""
+    return [
+        state["time"],
+        *state["command"],
+        *state["position"],
+        *state["linear"],
+        *state["q"],
+        LAB_VERSION,
+        *state["quaternion"],
+        1,
+        backend,
+        *target,
+        *state["effort"],
+    ]
 
 
 class Sampler:
@@ -116,6 +137,8 @@ def parse(stream, names):
         header = next(reader, None)
         if header == columns(names, version=1):
             version = 1
+        elif header == columns(names, version=LAB_VERSION):
+            version = LAB_VERSION
         elif header == columns(names):
             version = VERSION
         else:
@@ -125,7 +148,10 @@ def parse(stream, names):
             try:
                 if len(row) != len(header):
                     raise ValueError("列数与表头不符")
-                frames.append(decode(row, version, len(frames) + 1, len(names)))
+                frame = decode(row, version, len(frames) + 1, len(names))
+                if frames and frame.get("backend") != frames[0].get("backend"):
+                    raise ValueError("同一份记录不能混用多个物理后端")
+                frames.append(frame)
             except ValueError as exc:
                 raise ValueError(f"CSV 第 {reader.line_num} 行，{exc}") from exc
     except csv.Error as exc:
@@ -159,14 +185,22 @@ def decode(row, version, tick, count):
     }
     if version == 1:
         return frame
-    extra = numbers(row[split : split + len(EXTRA)])
-    if extra[0] != VERSION or extra[5] not in (0, 1):
+    extra = numbers(row[split : split + 6])
+    if extra[0] != version or extra[5] not in (0, 1):
         raise ValueError("采样版本或电机开关无效")
-    quat, active, feet = extra[1:5], bool(extra[5]), extra[6:8]
+    quat, active = extra[1:5], bool(extra[5])
     if abs(math.hypot(*quat) - 1) > 1e-6:
         raise ValueError("基座四元数不是单位四元数")
-    if min(feet) < 0:
-        raise ValueError("地面法向力不能为负")
+    if version == LAB_VERSION:
+        feet = None
+        backend = row[split + 6]
+        if backend not in ("physx", "newton") or not active:
+            raise ValueError("独立后端或电机状态无效")
+        frame["backend"] = backend
+    else:
+        feet = numbers(row[split + 6 : split + 8])
+        if min(feet) < 0:
+            raise ValueError("地面法向力不能为负")
     targets, effort = row[-2 * count : -count], numbers(row[-count:])
     if not active and (any(targets) or any(effort)):
         raise ValueError("撤力时目标列应为空，电机力矩应为零")

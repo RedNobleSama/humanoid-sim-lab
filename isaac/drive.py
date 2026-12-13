@@ -1,0 +1,165 @@
+"""Isaac Lab 独立物理后端的 G1 适配器。关节名、PD 和限幅按部署模型对齐。"""
+
+from contextlib import contextmanager
+
+import mujoco as mj
+import numpy as np
+import torch
+from isaaclab.actuators import IdealPDActuatorCfg
+from isaaclab.assets import AssetBaseCfg
+from isaaclab.cloner import CloneCfg, clone_plan_from_env_0, replicate
+from isaaclab.sim import SimulationCfg, build_simulation_context, create_prim
+from isaaclab.utils import instantiate, replace
+from isaaclab_assets.robots.unitree import G1_29DOF_CFG
+
+from lab.policy import VelocityPolicy
+
+
+def build_robot(sim, reference):
+    cfg = replace(G1_29DOF_CFG, prim_path="/World/Env_[^/]*/Robot")
+    cfg.init_state.pos = tuple(reference.data.qpos[:3].tolist())
+    cfg.init_state.rot = (0.0, 0.0, 0.0, 1.0)  # Isaac Lab 3 使用 xyzw
+    cfg.init_state.joint_pos = dict(zip(reference.names, reference.policy.target.tolist()))
+    # 禁用内置 PD，在两路中显式计算同样的控制律。
+    cfg.actuators = {
+        "effort": IdealPDActuatorCfg(
+            joint_names_expr=[".*"],
+            stiffness=0.0,
+            damping=0.0,
+            armature=0.01,
+            actuator_effort_limit=139.0,
+        )
+    }
+    create_prim("/World/Env_0", "Xform", translation=(0, 0, 0))
+    clone_plan_from_env_0(
+        CloneCfg(clone_template="/World/Env_{}"),
+        [cfg, AssetBaseCfg(prim_path="/World/defaultGroundPlane")],
+        1,
+        2.5,
+    )
+    robot = instantiate(cfg)
+    replicate(sim.get_clone_plan())
+    sim.reset()
+    robot.write_joint_state_to_sim_index(
+        position=robot.data.default_joint_pos.torch,
+        velocity=robot.data.default_joint_vel.torch,
+    )
+    robot.reset()
+    return robot
+
+
+def make_physics(backend):
+    if backend == "physx":
+        from isaaclab_ov.physics import OvPhysxCfg
+
+        from .cpu_physx import prepare
+
+        prepare()
+        return OvPhysxCfg()
+
+    from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
+
+    return NewtonCfg(
+        solver_cfg=MJWarpSolverCfg(
+            njmax=128, nconmax=40, iterations=20, ls_iterations=50, integrator="implicitfast"
+        ),
+        num_substeps=1,
+        use_cuda_graph=False,
+    )
+
+
+class LabDrive:
+    """500 Hz 物理、50 Hz 位置目标。MuJoCo 实例仅提供配置与初始值，不用作状态源。"""
+
+    def __init__(self, reference, sim, robot, backend):
+        self.backend = backend
+        self.sim = sim
+        self.robot = robot
+        self.data = robot.data
+        self.policy = VelocityPolicy(reference.policy.model_file)
+        self.names = reference.names
+        self.ids = np.array([robot.joint_names.index(n) for n in reference.names])
+        fingers = set(robot.joint_names).difference(reference.names)
+        if any("_hand_" not in name for name in fingers):
+            raise ValueError("USD 包含意料之外的关节，需核对映射。")
+        self.dt = reference.dt
+        self.substeps = reference.substeps
+        self.effort_limits = reference.model.actuator_ctrlrange.T.copy()
+        self.ticks = 0
+        self.cmd = np.zeros(3)
+        self.previous_velocity = np.zeros(3)
+        print(f"Isaac Lab ({backend}) · 29 轴 · 50 Hz。USD 另有 {len(fingers)} 个手指关节。")
+
+    @property
+    def root(self):
+        return self.data.root_link_pose_w.torch[0].numpy()
+
+    @property
+    def fallen(self):
+        return bool(self.root[2] < 0.48 or self.data.projected_gravity_b.torch[0, 2] > -0.5)
+
+    @property
+    def velocity(self):
+        return self.data.root_link_lin_vel_b.torch[0].numpy().copy()
+
+    def step(self, command):
+        p, d, ids = self.policy, self.data, self.ids
+        self.previous_velocity = d.root_link_lin_vel_w.torch[0].numpy().astype(float)
+        self.cmd = p.command(command)
+        target = p.infer(
+            d.root_com_ang_vel_b.torch[0].numpy(),
+            d.projected_gravity_b.torch[0].numpy(),
+            self.cmd,
+            d.joint_pos.torch[0].numpy()[ids],
+            d.joint_vel.torch[0].numpy()[ids],
+        )
+        for _ in range(self.substeps):
+            q, dq = d.joint_pos.torch[0].numpy(), d.joint_vel.torch[0].numpy()
+            # 额外手指用弱 PD 保持零位，不接收 29 维动作。
+            torque = -3 * q - 0.3 * dq
+            torque[ids] = np.clip(p.torque(target, q[ids], dq[ids]), *self.effort_limits)
+            self.robot.actuators.target_command.set_effort_index(
+                value=torch.from_numpy(torque[None])
+            )
+            self.robot.write_data_to_sim()
+            self.sim.step(render=False)
+            self.robot.update(self.dt / self.substeps)
+        self.ticks += 1
+
+    def state(self):
+        d = self.data
+        root = self.root.astype(float)
+        quat = np.roll(root[3:], 1)
+        quat /= np.linalg.norm(quat)
+        rotation = np.empty(9)
+        mj.mju_quat2Mat(rotation, quat)
+        # 无独立 IMU 传感器。由相邻 50 Hz 世界速度估算骨盆原点的比力，换算到机身系。
+        world_velocity = d.root_link_lin_vel_w.torch[0].numpy().astype(float)
+        acceleration = (world_velocity - self.previous_velocity) / self.dt
+        acceleration[2] += 9.81
+        return {
+            "time": round(self.ticks * self.dt, 8),
+            "position": root[:3].tolist(),
+            "quaternion": quat.tolist(),
+            "linear": self.velocity.tolist(),
+            "angular": d.root_link_ang_vel_b.torch[0].numpy().tolist(),
+            "acceleration": (rotation.reshape(3, 3).T @ acceleration).tolist(),
+            "names": self.names,
+            "q": d.joint_pos.torch[0].numpy()[self.ids].tolist(),
+            "dq": d.joint_vel.torch[0].numpy()[self.ids].tolist(),
+            "effort": self.robot.actuators.applied_effort.torch[0].numpy()[self.ids].tolist(),
+            "command": self.cmd.tolist(),
+            "fallen": self.fallen,
+        }
+
+
+@contextmanager
+def open_drive(reference, backend):
+    if backend not in ("newton", "physx"):
+        raise ValueError("独立后端需选 physx 或 newton")
+    physics = make_physics(backend)
+    cfg = SimulationCfg(
+        device="cpu", dt=reference.model.opt.timestep, use_newton_actuators=False, physics=physics
+    )
+    with build_simulation_context(sim_cfg=cfg, add_ground_plane=True) as sim:
+        yield LabDrive(reference, sim, build_robot(sim, reference), backend)

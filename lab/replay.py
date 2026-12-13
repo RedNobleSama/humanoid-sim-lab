@@ -165,8 +165,11 @@ def summary(data, title, index, joint=None):
     print(f"骨盆位置 (m)  X {x:.6f}   Y {y:.6f}   Z {z:.6f}")
     if data.version > 1:
         print("基座四元数 wxyz   " + "  ".join(f"{v:.7f}" for v in f["quat"]))
-        left, right = f["feet"]
-        print(f"足底法向力   左 {left:.2f} N   右 {right:.2f} N   接触判据 > {CONTACT_N:g} N")
+        if f["feet"] is None:
+            print(f"物理后端 {f['backend']}，未采集足底法向力")
+        else:
+            left, right = f["feet"]
+            print(f"足底法向力   左 {left:.2f} N   右 {right:.2f} N   接触判据 > {CONTACT_N:g} N")
         print("关节                           实测 rad    目标 rad   电机力矩 N·m")
     else:
         print("旧版 CSV 没有基座朝向、目标角、力矩与足底接触，仅展示原始数据。")

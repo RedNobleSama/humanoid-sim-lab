@@ -1,5 +1,6 @@
-"""用私有 Unix 数据报连接本地 MuJoCo 和容器内的 ROS 2。"""
+"""用私有 Unix 数据报连接本地仿真和容器内的 ROS 2。"""
 
+import argparse
 import json
 import os
 import socket
@@ -8,7 +9,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from .robot import STOP, Robot
+from . import backends, trained
+from .robot import STOP
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = (ROOT / "ros2/image.lock").read_text().strip()
@@ -109,9 +111,8 @@ class Bridge:
         self.close()
 
 
-def check_ros():
-    robot = Robot()
-    with Bridge(check=True) as bridge:
+def check_ros(backend="mujoco", model_file=None):
+    with backends.simulation(backend, model_file) as robot, Bridge(check=True) as bridge:
         cmd = ros_exec("python3", "/lab/check.py", name=bridge.name)
         with subprocess.Popen(cmd) as proc:
             tick = time.monotonic()
@@ -120,7 +121,7 @@ def check_ros():
                 while proc.poll() is None:
                     robot.step(bridge.read())
                     bridge.publish(robot.state())
-                    tick += robot.dt
+                    tick = max(tick + robot.dt, time.monotonic())
                     time.sleep(max(0, tick - time.monotonic()))
                     if time.monotonic() >= timeout:
                         raise TimeoutError("ROS 2 集成测试超时")
@@ -132,4 +133,10 @@ def check_ros():
 
 
 if __name__ == "__main__":
-    check_ros()
+    parser = argparse.ArgumentParser(
+        prog="./sim ros-check", description=__doc__, allow_abbrev=False
+    )
+    backends.options(parser)
+    args = parser.parse_args()
+    print("ROS 2 接口测试", args.backend, flush=True)
+    check_ros(args.backend, trained.select(parser, args))
