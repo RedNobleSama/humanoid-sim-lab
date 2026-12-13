@@ -4,7 +4,9 @@
 
 **第一次使用** · [分步教程与练习答案](docs/lessons.md) · [第一段可以修改的 Python](examples/first_walk.py) · [完整 Isaac Sim 的硬件与安装](docs/isaac-sim.md)
 
-**项目进展** · [开发计划与优先级](docs/roadmap.md) · [开发记录与复测结果](docs/development.md)
+**项目进展** · 十课可在 CPU 上完成，21 项已验证。完整 Isaac Sim 与 RTX 相机待在兼容设备上验证。
+
+[开发计划与优先级](docs/roadmap.md) · [开发记录与复测结果](docs/development.md)
 
 ## 从这里开始
 
@@ -24,6 +26,18 @@ cd humanoid-sim-lab
 - 用 Ctrl+C 退出前台服务。支持用户级 systemd 时可用 `./sim serve` 临时后台运行，用 `./sim stop` 停止。后台服务存在时，`./sim start` 会复用它。不会设置开机启动。
 - 没有图形会话也能执行 `./sim lesson`。若要自由旋转视角，执行 `./sim view` 打开 MuJoCo 原生窗口。
 - `./sim doctor` 检查本机依赖，`./sim help` 列出命令。每个服务只监听回环地址。多个标签页共享一台仿真机器人。
+
+## 同一实验台，切换动力学
+
+完成 `./sim setup-lab` 后，启动时选择物理后端。旧版 CPU 环境更新后再执行一次该安装命令，补齐交互界面依赖。
+
+| 物理后端 | 启动命令 | 默认入口 |
+| --- | --- | --- |
+| MuJoCo | `./sim start` | [8929](http://127.0.0.1:8929/) |
+| 独立 PhysX | `./sim start --backend physx` | [8934](http://127.0.0.1:8934/) |
+| Newton / MJWarp | `./sim start --backend newton` | [8935](http://127.0.0.1:8935/) |
+
+三种环境各自计算运动，网页统一使用 MuJoCo 的 29 轴模型显示。点「开始实验」，记下 6 s 时的 X 和 Y。换成 `./sim ros --backend physx` 可在 [8930](http://127.0.0.1:8930/) 观察 ROS 2 接管，具体步骤见[第十课](docs/lessons.md#lesson-10)。使用 ROS 2 需要 Docker 和 `./sim setup-ros`。
 
 ## 查看实验分析与开发进度
 
