@@ -44,6 +44,27 @@ def angle_gap(a, b):
     return abs((a - b + 180) % 360 - 180)
 
 
+def trajectory(case, rows, col=1, engine="MuJoCo"):
+    """评价一条轨迹，包含世界 X、Y、Z，航向与向上轴的竖直分量。"""
+    errors = []
+    x, y, z, yaw, _ = rows[-1][col : col + 5]
+    low = min(r[col + 2] for r in rows)
+    high = max(r[col + 2] for r in rows)
+    fell = next((r[0] for r in rows if r[col + 2] < 0.48 or r[col + 4] < 0.5), None)
+    for value, limits, label in (
+        (x, case.x, "终点 X (m)"),
+        (y, case.y, "终点 Y (m)"),
+        (yaw, case.yaw, "终点航向 (°)"),
+        (low, HEIGHT, "最低骨盆 (m)"),
+        (high, HEIGHT, "最高骨盆 (m)"),
+    ):
+        if not limits[0] <= value <= limits[1]:
+            errors.append(f"{engine} {label} {value:.3f} 超出 [{limits[0]:g}, {limits[1]:g}]")
+    if fell is not None:
+        errors.append(f"{engine} 在 {fell:.2f} s 首次触发跌倒判据")
+    return {"x": x, "y": y, "z": z, "yaw": yaw, "min_z": low, "max_z": high, "fall_s": fell}, errors
+
+
 def summarize(case, rows):
     """行格式为 t、MuJoCo 的 x/y/z/yaw/up、第二后端的 x/y/z/yaw/up。"""
     if len(rows) != TICKS or any(
@@ -54,24 +75,9 @@ def summarize(case, rows):
     errors = []
     metrics = []
     for col, engine in ((1, "MuJoCo"), (6, "Isaac Lab")):
-        x, y, z, yaw, _ = rows[-1][col : col + 5]
-        low = min(r[col + 2] for r in rows)
-        high = max(r[col + 2] for r in rows)
-        fell = next((r[0] for r in rows if r[col + 2] < 0.48 or r[col + 4] < 0.5), None)
-        for value, limits, label in (
-            (x, case.x, "终点 X (m)"),
-            (y, case.y, "终点 Y (m)"),
-            (yaw, case.yaw, "终点航向 (°)"),
-            (low, HEIGHT, "最低骨盆 (m)"),
-            (high, HEIGHT, "最高骨盆 (m)"),
-        ):
-            if not limits[0] <= value <= limits[1]:
-                errors.append(f"{engine} {label} {value:.3f} 超出 [{limits[0]:g}, {limits[1]:g}]")
-        if fell is not None:
-            errors.append(f"{engine} 在 {fell:.2f} s 首次触发跌倒判据")
-        metrics.append(
-            {"x": x, "y": y, "z": z, "yaw": yaw, "min_z": low, "max_z": high, "fall_s": fell}
-        )
+        result, issues = trajectory(case, rows, col, engine)
+        metrics.append(result)
+        errors.extend(issues)
     last = rows[-1]
     gap = math.hypot(last[1] - last[6], last[2] - last[7])
     dyaw = angle_gap(last[4], last[9])

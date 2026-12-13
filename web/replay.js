@@ -447,7 +447,17 @@
           : data.frames.some((g) => g.cmd.some((v, i) => v !== f.cmd[i]))
             ? "变速指令"
             : "前向 " + fmt(f.cmd[0], 2) + " m/s");
-      $("archive").value = which.includes("-walk-") || ["first", "student"].includes(which) ? which : "";
+      const menu = $("archive");
+      if (which.startsWith("stress-") && !Array.from(menu.options).some((o) => o.value === which)) {
+        menu.add(new Option(data.title, which));
+        menu.disabled = false;
+      }
+      menu.value =
+        which.startsWith("stress-") ||
+        which.includes("-walk-") ||
+        ["first", "student"].includes(which)
+          ? which
+          : "";
       for (const b of document.querySelectorAll("[data-key]"))
         b.setAttribute("aria-pressed", String(b.dataset.key === key));
       const legacy = data.version === 1;
@@ -492,7 +502,11 @@
     const keys = new Set([...entries.map((e) => e.key), ...samples.map((b) => b.dataset.key)]);
     function fromURL() {
       const wanted = location.hash.slice(1);
-      if (wanted && !keys.has(wanted)) {
+      if (
+        wanted &&
+        !keys.has(wanted) &&
+        !/^stress-[a-z0-9]+-(student|expert)(-\d{8}-\d{6}-[a-f0-9]{6})?$/.test(wanted)
+      ) {
         pause();
         epoch++;
         $("content").hidden = true;

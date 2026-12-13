@@ -28,6 +28,21 @@ def from_training(key):
         return parse(f, geometry.joint_names()), LEARNED[key] + " · " + root.name
 
 
+def from_stress(key):
+    from . import stress
+
+    parts = key.split("-", 3)
+    if len(parts) not in (3, 4):
+        raise ValueError("扰动样例名称无效")
+    _, code, actor, *run = parts
+    path, seed = stress.sample(code, actor, run[0] if run else "latest")
+    name = "学生" if actor == "student" else "专家"
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        return parse(
+            f, geometry.joint_names()
+        ), f"{stress.CONDITIONS[code].label} · {name} · 种子 {seed}"
+
+
 def ids():
     return [key for key in archive.directory_ids() if "-walk-" in key]
 
@@ -110,7 +125,9 @@ def payload(data, title, *, at=None, joint="left_knee_joint"):
 
 def for_web(key):
     # HTTP 入口仅接受固定教学样例或校验过的本地编号，绝不将 URL 解释为文件名。
-    if key in LEARNED:
+    if key.startswith("stress-"):
+        data, title = from_stress(key)
+    elif key in LEARNED:
         data, title = from_training(key)
     else:
         data, title = demo(key) if key in DEMOS else from_archive(key)
@@ -181,7 +198,9 @@ def main():
     parser.add_argument("--html", type=Path, help="保存可离线旋转、拖动的回放页面")
     args = parser.parse_args()
     try:
-        if args.source in LEARNED:
+        if args.source.startswith("stress-") and not args.source.lower().endswith(".csv"):
+            data, title = from_stress(args.source)
+        elif args.source in LEARNED:
             data, title = from_training(args.source)
         elif args.source.lower().endswith(".csv"):
             path = Path(args.source)

@@ -117,6 +117,7 @@ def page(slug="plan", *, offline=False):
         links.append('<a href="/replay">轨迹回放</a>')
         links.append('<a href="/regress">跨仿真</a>')
         links.append('<a href="/training">步态训练</a>')
+        links.append('<a href="/stress">扰动实验</a>')
     for name, (label, _) in PAGES.items():
         current = ' aria-current="page"' if not offline and slug == name else ""
         links.append(f'<a href="{"#" if offline else "/"}{name}"{current}>{label}</a>')

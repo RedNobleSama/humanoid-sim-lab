@@ -15,7 +15,7 @@ from PIL import Image
 
 from isaac import regression
 
-from . import geometry, guide, replay, study, trained
+from . import geometry, guide, replay, stresspage, study, trained
 from .render import Camera
 from .robot import STOP, Robot
 from .ros import TIMEOUT, Bridge
@@ -237,6 +237,14 @@ async def static(request):
     name = request.path[1:] or "index.html"
     if name == "favicon.ico":
         return web.Response(status=204)
+    if name == "stress":
+        try:
+            html = await asyncio.to_thread(stresspage.latest_page)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return web.Response(
+                status=422, text="扰动记录无法校验，请检查 runs/stress 中的实验目录。"
+            )
+        return web.Response(text=html, content_type="text/html")
     if name == "training":
         try:
             html = await asyncio.to_thread(trained.latest_page)
@@ -266,6 +274,8 @@ async def static(request):
         "study.js",
         "guide.css",
         "guide.js",
+        "stress.js",
+        "stress.css",
         "training.js",
         "training.css",
         "regression.js",
