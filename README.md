@@ -62,6 +62,20 @@ cd humanoid-sim-lab
 
 `replay` 只读上次采样，`repeat` 重新计算。每次导出请换新文件名。离线回放包含 G1 网格和模型许可，保存在本机。旧版记录没有基座朝向，仍可查看平面轨迹和关节角。详见[第三课](docs/lessons.md#lesson-3)。
 
+## 训练自己的 29 轴策略
+
+已经完成 `./sim setup` 和 `./sim setup-lab` 后，可以在 CPU 上运行下面三条命令。
+
+```bash
+./sim imitate
+./sim walk --policy student
+./sim start --policy student --port 8932
+```
+
+第一条用专家示范训练一个独立的学生网络，导出 ONNX 后在 MuJoCo 和独立 PhysX 复测。第二条让学生走 6 秒，第三条在另一个端口打开学生策略实验台。默认实验台继续使用宇树原策略。实际训练数据和权重保留在本机。
+
+[查看本地训练报告](http://127.0.0.1:8929/training) · [第一轮三维回放](http://127.0.0.1:8929/replay#first) · [最终步态](http://127.0.0.1:8929/replay#student) · [第八课](docs/lessons.md#lesson-8)
+
 ## 一次只学一件事
 
 | 想弄懂的问题 | 首次准备 | 每次运行 |
@@ -81,7 +95,7 @@ cd humanoid-sim-lab
 
 ## 实验边界
 
-网页行走使用宇树公开的 **29 轴预训练策略**。`./sim compare` 将它分别接到 MuJoCo 与 Isaac Lab 的物理反馈上。以 0.5 m/s 走 6 秒的一次参考运行中，MuJoCo 与独立 PhysX 的末端 X 分别为 2.761 m 和 2.722 m，Y 分别为 −0.166 m 和 +0.140 m。只比较前进距离会漏掉横向偏差。不同机器和软件版本的浮点结果可能变化。
+网页行走默认使用宇树公开的 **29 轴预训练策略**。`./sim compare` 将它分别接到 MuJoCo 与 Isaac Lab 的物理反馈上。以 0.5 m/s 走 6 秒的一次参考运行中，MuJoCo 与独立 PhysX 的末端 X 分别为 2.761 m 和 2.722 m，Y 分别为 −0.166 m 和 +0.140 m。只比较前进距离会漏掉横向偏差。不同机器和软件版本的浮点结果可能变化。
 
 内置训练任务 `Isaac-Velocity-Flat-G1` 接收 123 维观测，输出 37 个动作。网页策略接收 480 维观测，输出 29 个动作。训练所得检查点不能直接替换网页的 ONNX，3 轮训练只用于验证流程。
 
