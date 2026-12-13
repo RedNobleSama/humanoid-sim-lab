@@ -1,0 +1,32 @@
+[project]
+name = "g1-isaac-cpu"
+version = "0.1.0"
+description = "Small Isaac Lab 3 Newton experiments on Linux x86-64"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "isaaclab==3.0.0",
+    "omniverseclient==2.74.0",
+    "onnxruntime==1.32.0",
+    "pyyaml>=6,<7",
+    "torch==2.11.0+cpu",
+    "torchvision==0.26.0+cpu",
+]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+omniverseclient = { index = "nvidia" }
+
+[[tool.uv.index]]
+name = "nvidia"
+url = "https://pypi.nvidia.com/"
+explicit = true

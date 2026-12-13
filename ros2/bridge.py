@@ -1,0 +1,102 @@
+"""Run inside the ROS 2 Jazzy container. No Python packages from the host are loaded."""
+
+import json
+import math
+import socket
+
+import rclpy
+from builtin_interfaces.msg import Time
+from geometry_msgs.msg import TransformStamped, Twist
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from rosgraph_msgs.msg import Clock
+from sensor_msgs.msg import Imu, JointState
+from tf2_ros import TransformBroadcaster
+
+
+def put3(field, xyz):
+    field.x, field.y, field.z = xyz
+
+
+class G1Bridge(Node):
+    def __init__(self):
+        super().__init__("g1_sim")
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.sock.bind("/bus/state")
+        self.sock.setblocking(False)
+        self.clk = self.create_publisher(Clock, "/clock", 10)
+        self.joints = self.create_publisher(JointState, "/joint_states", 10)
+        self.odom = self.create_publisher(Odometry, "/odom", 10)
+        self.imu = self.create_publisher(Imu, "/imu/data", 10)
+        self.tf_pub = TransformBroadcaster(self)
+        self.create_subscription(Twist, "/cmd_vel", self.on_twist, 1)
+        self.create_timer(0.005, self.publish_state)
+        self.get_logger().info("Local simulation bridge ready")
+
+    def on_twist(self, msg):
+        cmd = [msg.linear.x, msg.linear.y, msg.angular.z]
+        if not all(math.isfinite(v) for v in cmd):
+            self.get_logger().warn("Ignoring non-finite /cmd_vel")
+            return
+        try:
+            self.sock.sendto(json.dumps(cmd).encode(), "/bus/command")
+        except (BlockingIOError, ConnectionRefusedError, FileNotFoundError):
+            pass
+
+    def publish_state(self):
+        try:
+            data = json.loads(self.sock.recv(16384))
+        except BlockingIOError:
+            return
+        sec, ns = divmod(round(data["time"] * 1e9), 10**9)
+        stamp = Time(sec=sec, nanosec=ns)
+        self.clk.publish(Clock(clock=stamp))
+
+        joints = JointState()
+        joints.header.stamp = stamp
+        joints.name, joints.position = data["names"], data["q"]
+        joints.velocity, joints.effort = data["dq"], data["effort"]
+        self.joints.publish(joints)
+
+        odom = Odometry()
+        odom.header.stamp = stamp
+        odom.header.frame_id = "odom"
+        odom.child_frame_id = "pelvis"
+        put3(odom.pose.pose.position, data["position"])
+        orientation = odom.pose.pose.orientation
+        orientation.w, orientation.x, orientation.y, orientation.z = data["quaternion"]
+        put3(odom.twist.twist.linear, data["linear"])
+        put3(odom.twist.twist.angular, data["angular"])
+        self.odom.publish(odom)
+
+        tf = TransformStamped()
+        tf.header = odom.header
+        tf.child_frame_id = odom.child_frame_id
+        put3(tf.transform.translation, data["position"])
+        tf.transform.rotation = orientation
+        self.tf_pub.sendTransform(tf)
+
+        imu = Imu()
+        imu.header.stamp = stamp
+        imu.header.frame_id = "pelvis"
+        imu.orientation = orientation
+        put3(imu.angular_velocity, data["angular"])
+        put3(imu.linear_acceleration, data["acceleration"])
+        self.imu.publish(imu)
+
+
+def main():
+    rclpy.init()
+    node = G1Bridge()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.sock.close()
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+command_name="${1:-help}"
+if (( $# )); then shift; fi
+python_bin="$PWD/.venv/bin/python"
+lab_env="$PWD/.local/isaac-venv"
+
+case "$command_name" in
+    help|-h|--help)
+        cat <<'HELP'
+G1 人形机器人实验室 · 只控制仿真
+  ./sim setup                安装 MuJoCo 并校验模型和预训练权重
+  ./sim check                离线检验模型、步态、复位和传感器
+  ./sim view                 打开 MuJoCo 交互窗口（WASD 移动，X 站定，R 复位）
+  ./sim walk --speed 0.5     无窗口运行 6 秒，可加 --seconds、--csv 或 --video
+  ./sim walk --passive       关掉电机，做自由跌落实验
+  ./sim setup-ros            下载 ROS 2 Jazzy 官方镜像
+  ./sim ros-check            测试真实 ROS 2 话题往返与超时停车
+  ./sim setup-lab            安装独立的 Isaac Lab 3 CPU 环境
+  ./sim train g1 3           G1 平地 PPO 训练 3 轮
+  ./sim train cartpole 10    先从倒立摆学训练
+  ./sim tensorboard          查看本地训练曲线
+HELP
+        exit 0 ;;
+    setup)
+        uv sync --frozen --python 3.12
+        exec "$python_bin" scripts/assets.py ;;
+    setup-ros)
+        image=$(cat ros2/image.lock)
+        exec docker pull "$image" ;;
+    setup-lab)
+        export UV_PROJECT_ENVIRONMENT="$lab_env" UV_HTTP_TIMEOUT=300
+        uv sync --project isaac --frozen --python 3.12
+        exec uv pip check --python "$lab_env/bin/python" ;;
+    train|tensorboard)
+        if [[ ! -x "$lab_env/bin/isaaclab" ]]; then
+            echo '请先执行 ./sim setup-lab' >&2; exit 1
+        fi
+        export PATH="$lab_env/bin:$PATH" VIRTUAL_ENV="$lab_env"
+        export WARP_CACHE_PATH="$PWD/.local/warp" XDG_CACHE_HOME="$PWD/.local/cache"
+        export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1
+        export WANDB_MODE=disabled
+        if [[ "$command_name" == tensorboard ]]; then
+            exec tensorboard --logdir logs/rsl_rl --host 127.0.0.1 --port 6006
+        fi
+        case "${1:-g1}" in
+            g1) task=Isaac-Velocity-Flat-G1; count=4 ;;
+            cartpole) task=Isaac-Cartpole-Direct; count=16 ;;
+            *) echo '可选任务为 g1 和 cartpole' >&2; exit 2 ;;
+        esac
+        iters="${2:-3}"
+        [[ "$iters" =~ ^[1-9][0-9]*$ ]] || { echo '迭代次数需为正整数' >&2; exit 2; }
+        exec isaaclab train --rl_library rsl_rl --task "$task" --device cpu --num_envs "$count" \
+            --max_iterations "$iters" --seed 42 physics=newton_mjwarp agent.device=cpu ;;
+esac
+if [[ ! -x "$python_bin" || ! -f .local/unitree/policy.onnx ]]; then
+    echo '请先执行 ./sim setup' >&2
+    exit 1
+fi
+case "$command_name" in
+    check)
+        "$python_bin" scripts/assets.py --offline
+        exec "$python_bin" -m pytest -q "$@" ;;
+    walk)
+        export MUJOCO_GL="${MUJOCO_GL:-egl}"
+        exec "$python_bin" -m lab.walk walk "$@" ;;
+    view)
+        export MUJOCO_GL=glfw
+        exec "$python_bin" -m lab.walk view "$@" ;;
+    ros-check) exec "$python_bin" -m lab.ros ;;
+    *) echo "未识别的命令 $command_name，运行 ./sim help 查看用法。" >&2; exit 2 ;;
+esac
