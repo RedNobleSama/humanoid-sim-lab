@@ -73,6 +73,7 @@ cd humanoid-sim-lab
 | 同一策略放进另一套物理引擎会怎样 | `./sim setup-lab` | `./sim compare --html runs/paths.html` |
 | 改动后怎么检查步态有没有退化 | 同上 | `./sim regress --backend both`，查看[跨仿真报告](http://127.0.0.1:8929/regress) |
 | 如何从零更新一个策略 | 同上 | `./sim train cartpole 150` 与 `./sim tensorboard` |
+| 继续训练后效果更好吗 | 刚训练过倒立摆 | `./sim cartpole --extra 50`，打开输出的 `report.html` |
 | 如何验证 G1 的 PPO 训练流程 | 同上 | `./sim train g1 3` |
 
 本仓库的 ROS 2 Jazzy 在隔离容器内使用本地通信。Isaac Lab 3.0.0 在单独的 CPU 虚拟环境中提供 Newton / MJWarp 和独立的 OVPhysX。它们可在没有 NVIDIA GPU 的机器上进行这些小实验。完整 Isaac Sim 6.2 的 Kit、RTX 渲染和传感器工作流需要[兼容硬件](https://docs.isaacsim.omniverse.nvidia.com/latest/installation/requirements.html)。
