@@ -3,8 +3,11 @@
 import time
 from types import SimpleNamespace
 
+import mujoco as mj
+import numpy as np
 import pytest
 
+from lab.render import PoseDisplay
 from lab.robot import STOP, Robot
 from lab.web import Session
 
@@ -68,6 +71,49 @@ def test_ros_takes_priority_then_returns_to_stand(robot):
     bridge.received -= 1
     lesson.advance()
     assert lesson.source == "local" and lesson.cmd == STOP
+
+
+def test_pose_display_reconstructs_geometry_without_integrating(robot, monkeypatch):
+    robot.reset()
+    for _ in range(64):
+        robot.step((0.5, 0.05, -0.15))
+    snapshot = robot.state()
+
+    def no_step(*_):
+        raise AssertionError("显示模型不应推进物理")
+
+    monkeypatch.setattr(mj, "mj_step", no_step)
+    monkeypatch.setattr(mj, "mj_forward", no_step)
+    display = PoseDisplay(robot.model)
+    display.update(snapshot)
+    np.testing.assert_array_equal(display.data.qpos, robot.data.qpos)
+    np.testing.assert_allclose(display.data.geom_xpos, robot.data.geom_xpos, atol=1e-10)
+    np.testing.assert_allclose(display.data.geom_xmat, robot.data.geom_xmat, atol=1e-10)
+    assert display.data.time == snapshot["time"] and display.data is not robot.data
+    assert robot.state() == snapshot
+
+
+def test_session_and_bridge_read_same_backend_sample(robot):
+    published = []
+    bridge = SimpleNamespace(read=lambda: STOP, received=-1e6, publish=published.append)
+    # 让界面只能访问公共接口，不能读取 MuJoCo 内部的 qpos。
+    proxy = SimpleNamespace(
+        backend="physx",
+        names=robot.names,
+        reset=robot.reset,
+        step=robot.step,
+        policy=robot.policy,
+        state=robot.state,
+    )
+    session = Session(proxy, bridge)
+    session.advance()
+    state = session.values()
+    packet = published[-1]
+    assert state["backend"] == "physx" and state["t"] == packet["time"] == 0.02
+    assert state["startHeight"] == pytest.approx(0.793)
+    assert [state["x"], state["y"], state["z"]] == packet["position"]
+    assert state["vx"] == packet["linear"][0]
+    assert state["knees"] == [packet["q"][i] for i in session.knees]
 
 
 def test_queued_ros_command_stays_expired_after_pause():

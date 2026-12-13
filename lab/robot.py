@@ -9,6 +9,8 @@ STOP = (0.0, 0.0, 0.0)
 
 
 class Robot:
+    backend = "mujoco"
+
     def __init__(self, model_file=None):
         self.model = m = mj.MjModel.from_xml_path(str(ASSETS / "scene_29dof.xml"))
         self.data = mj.MjData(m)

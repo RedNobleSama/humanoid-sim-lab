@@ -196,7 +196,7 @@ const G1Pose = (() => {
       shade.addColorStop(1, "#0e202400");
       c.fillStyle = shade;
       c.fillRect(-radius, -radius, radius * 2, radius * 2);
-      if (id !== 0 && frame.feet[id === 6 ? 0 : 1] > frame.limit) {
+      if (id !== 0 && frame.feet && frame.feet[id === 6 ? 0 : 1] > frame.limit) {
         c.strokeStyle = id === 6 ? "#77e7c5" : "#82c6ff";
         c.lineWidth = 1.8;
         c.beginPath();

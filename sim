@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
+entry_module=
 command_name="${1:-help}"
 if (( $# )); then shift; fi
 python_bin="$PWD/.venv/bin/python"
@@ -31,6 +32,8 @@ G1 人形机器人实验室 · 只控制仿真
   ./sim walk --passive       关掉电机，做自由跌落实验
   ./sim setup-ros            下载 ROS 2 Jazzy 官方镜像
   ./sim ros                  带 ROS 2 的实验台，端口 8930，可用 --headless
+  ./sim start --backend physx   独立 PhysX 实验台 8934，newton 使用 8935
+  ./sim ros --backend physx     在 8930 打开物理后端并接入 ROS 2
   ./sim ros2 topic list      在另一个终端使用 ROS 2
   ./sim ros-goal             按里程计前进 2 m，支持 --check-loss、--live 和 --html
   ./sim ros-check            测试真实 ROS 2 话题往返与超时停车
@@ -66,7 +69,7 @@ HELP
         uv sync --project isaac --frozen --python 3.12
         uv pip check --python "$lab_env/bin/python"
         exec "$lab_env/bin/python" scripts/assets.py --isaac ;;
-    regress|ros-check|ros-goal)
+    regress|ros-check|ros-goal|start|ros)
         if [[ ! -x "$python_bin" ]]; then echo '请先执行 ./sim setup' >&2; exit 1; fi
         if [[ "$command_name" == regress ]]; then
             for arg in "$@"; do
@@ -75,8 +78,22 @@ HELP
                 esac
             done
         else
-            module=lab.goal
-            if [[ "$command_name" == ros-check ]]; then module=lab.ros; fi
+            case "$command_name" in
+                start|ros)
+                    export MUJOCO_GL="${MUJOCO_GL:-egl}"
+                    entry_module=lab.web
+                    if [[ "$command_name" == ros ]]; then set -- --ros "$@"; fi
+                    if (( $# == 0 )) && bash scripts/service.sh running 2>/dev/null; then
+                        echo '实验台已在后台运行  http://127.0.0.1:8929/  执行 ./sim stop 可停止。'
+                        if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+                            "$python_bin" -m webbrowser http://127.0.0.1:8929/
+                        fi
+                        exit 0
+                    fi
+                    ;;
+                ros-check) entry_module=lab.ros ;;
+                ros-goal) entry_module=lab.goal ;;
+            esac
             # 逐个读取参数，避免把输出路径中的文字当成后端选择。
             previous=""
             backend=mujoco
@@ -84,12 +101,15 @@ HELP
                 if [[ "$previous" == --backend ]]; then backend="$arg"; fi
                 case "$arg" in
                     --backend=*) backend="${arg#--backend=}" ;;
-                    -h|--help) exec "$python_bin" -m "$module" "$@" ;;
+                    -h|--help) exec "$python_bin" -m "$entry_module" "$@" ;;
                 esac
                 previous="$arg"
             done
             if [[ "$backend" != physx && "$backend" != newton ]]; then
-                exec "$python_bin" -u -m "$module" "$@"
+                if [[ ! -f .local/unitree/policy.onnx ]]; then
+                    echo '请先执行 ./sim setup' >&2; exit 1
+                fi
+                exec "$python_bin" -u -m "$entry_module" "$@"
             fi
         fi
         ;&
@@ -104,9 +124,9 @@ HELP
         if [[ "$command_name" != tensorboard ]]; then
             "$lab_env/bin/python" scripts/assets.py --isaac --offline
         fi
-        if [[ "$command_name" == ros-check || "$command_name" == ros-goal ]]; then
+        if [[ -n "$entry_module" ]]; then
             "$lab_env/bin/python" scripts/assets.py --offline
-            exec "$lab_env/bin/python" -u -m "$module" "$@"
+            exec "$lab_env/bin/python" -u -m "$entry_module" "$@"
         fi
         if [[ "$command_name" == imitate ]]; then
             "$lab_env/bin/python" scripts/assets.py --offline
@@ -164,19 +184,6 @@ case "$command_name" in
             export PYGLFW_LIBRARY_VARIANT=x11
         fi
         exec "$python_bin" -m lab.walk view "$@" ;;
-    start|ros)
-        export MUJOCO_GL="${MUJOCO_GL:-egl}"
-        if [[ "$command_name" == ros ]]; then
-            exec "$python_bin" -m lab.web --ros "$@"
-        fi
-        if (( $# == 0 )) && bash scripts/service.sh running 2>/dev/null; then
-            echo '实验台已在后台运行  http://127.0.0.1:8929/  执行 ./sim stop 可停止。'
-            if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
-                "$python_bin" -m webbrowser http://127.0.0.1:8929/
-            fi
-            exit 0
-        fi
-        exec "$python_bin" -m lab.web "$@" ;;
     ros2)
         container="g1-sim-jazzy-$(id -u)"
         if [[ $(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null) != true ]]; then

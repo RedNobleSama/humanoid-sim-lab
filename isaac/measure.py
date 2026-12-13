@@ -44,13 +44,18 @@ def angle_gap(a, b):
     return abs((a - b + 180) % 360 - 180)
 
 
+def is_fallen(height, up):
+    """骨盆高度或机身向上轴的竖直分量低于阈值。训练、回归与回放共用。"""
+    return height < 0.48 or up < 0.5
+
+
 def trajectory(case, rows, col=1, engine="MuJoCo"):
     """评价一条轨迹，包含世界 X、Y、Z，航向与向上轴的竖直分量。"""
     errors = []
     x, y, z, yaw, _ = rows[-1][col : col + 5]
     low = min(r[col + 2] for r in rows)
     high = max(r[col + 2] for r in rows)
-    fell = next((r[0] for r in rows if r[col + 2] < 0.48 or r[col + 4] < 0.5), None)
+    fell = next((r[0] for r in rows if is_fallen(r[col + 2], r[col + 4])), None)
     for value, limits, label in (
         (x, case.x, "终点 X (m)"),
         (y, case.y, "终点 Y (m)"),

@@ -73,6 +73,11 @@ class LabDrive:
 
     def __init__(self, reference, sim, robot, backend):
         self.backend = backend
+        self.display_model = reference.model
+        self.initial_pose = robot.data.root_link_pose_w.torch.clone()
+        self.initial_velocity = torch.cat(
+            (robot.data.root_link_lin_vel_w.torch, robot.data.root_link_ang_vel_w.torch), dim=-1
+        )
         self.sim = sim
         self.robot = robot
         self.data = robot.data
@@ -90,6 +95,20 @@ class LabDrive:
         self.previous_velocity = np.zeros(3)
         print(f"Isaac Lab ({backend}) · 29 轴 · 50 Hz。USD 另有 {len(fingers)} 个手指关节。")
 
+    def reset(self):
+        """恢复根节点和全部关节，同时清空控制历史、时钟与上一帧速度。"""
+        r, d = self.robot, self.data
+        r.reset()
+        r.write_root_link_pose_to_sim_index(root_pose=self.initial_pose.clone())
+        r.write_root_link_velocity_to_sim_index(root_velocity=self.initial_velocity.clone())
+        r.write_joint_state_to_sim_index(
+            position=d.default_joint_pos.torch, velocity=d.default_joint_vel.torch
+        )
+        self.policy.reset()
+        self.ticks = 0
+        self.cmd.fill(0)
+        self.previous_velocity.fill(0)
+
     @property
     def root(self):
         return self.data.root_link_pose_w.torch[0].numpy()
@@ -102,22 +121,26 @@ class LabDrive:
     def velocity(self):
         return self.data.root_link_lin_vel_b.torch[0].numpy().copy()
 
-    def step(self, command):
+    def step(self, command, *, active=True):
         p, d, ids = self.policy, self.data, self.ids
         self.previous_velocity = d.root_link_lin_vel_w.torch[0].numpy().astype(float)
         self.cmd = p.command(command)
-        target = p.infer(
-            d.root_com_ang_vel_b.torch[0].numpy(),
-            d.projected_gravity_b.torch[0].numpy(),
-            self.cmd,
-            d.joint_pos.torch[0].numpy()[ids],
-            d.joint_vel.torch[0].numpy()[ids],
-        )
+        if active:
+            target = p.infer(
+                d.root_com_ang_vel_b.torch[0].numpy(),
+                d.projected_gravity_b.torch[0].numpy(),
+                self.cmd,
+                d.joint_pos.torch[0].numpy()[ids],
+                d.joint_vel.torch[0].numpy()[ids],
+            )
         for _ in range(self.substeps):
             q, dq = d.joint_pos.torch[0].numpy(), d.joint_vel.torch[0].numpy()
-            # 额外手指用弱 PD 保持零位，不接收 29 维动作。
-            torque = -3 * q - 0.3 * dq
-            torque[ids] = np.clip(p.torque(target, q[ids], dq[ids]), *self.effort_limits)
+            if active:
+                # 额外手指用弱 PD 保持零位，不接收 29 维动作。
+                torque = -3 * q - 0.3 * dq
+                torque[ids] = np.clip(p.torque(target, q[ids], dq[ids]), *self.effort_limits)
+            else:
+                torque = np.zeros_like(q)
             self.robot.actuators.target_command.set_effort_index(
                 value=torch.from_numpy(torque[None])
             )

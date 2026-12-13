@@ -7,7 +7,7 @@ import json
 import numpy as np
 import pytest
 
-from lab import archive, stress, stresspage
+from lab import archive, geometry, replay, stress, stresspage, trace
 from lab.disturbance import CONDITIONS, POLICIES, SEEDS, episode, prepare
 
 
@@ -45,6 +45,16 @@ def test_command_delay_and_position_delay_are_different():
     assert float(late[0]["cmd_vx"]) == 0.5
     target = [float(r["target_left_knee_joint"]) for r in late[:3]]
     assert target[:2] == [0.3, 0.3] and target[2] != 0.3
+
+
+def test_replay_seeks_first_fall_using_same_rule_as_experiment(monkeypatch):
+    result, raw = episode(prepare("act40"), "act40", 37)
+    data = trace.parse(io.StringIO(raw.decode()), geometry.joint_names())
+    monkeypatch.setattr(replay, "from_stress", lambda key: (data, "复测"))
+    record = replay.for_web("stress-act40-expert")
+    assert record["index"] == record["fall"] and record["fall"] is not None
+    assert record["frames"][record["fall"]]["t"] == result["fall_s"] == 2.86
+    assert replay.for_web("walk")["fall"] is None
 
 
 def test_paired_selection_and_local_trace_integrity(tmp_path, monkeypatch):

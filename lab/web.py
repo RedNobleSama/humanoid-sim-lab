@@ -1,4 +1,4 @@
-"""本机控制台。只有 MuJoCo 执行物理计算，网页仅传入指令并接收读数与渲染帧。"""
+"""本机 G1 控制台。可选 MuJoCo、独立 PhysX 或 Newton，网页复用同一套 29 轴显示模型。"""
 
 import argparse
 import asyncio
@@ -15,9 +15,9 @@ from PIL import Image
 
 from isaac import regression
 
-from . import geometry, guide, replay, stresspage, study, trained
-from .render import Camera
-from .robot import STOP, Robot
+from . import backends, geometry, guide, replay, stresspage, study, trained
+from .render import Camera, PoseDisplay
+from .robot import STOP
 from .ros import TIMEOUT, Bridge
 
 PUBLIC = Path(__file__).resolve().parents[1] / "web"
@@ -39,13 +39,18 @@ class Session:
         self.rate = 1.0
         self.revision = 0
         self.trace = deque(maxlen=301)
-        self.knees = [robot.names.index(side + "_knee_joint") + 7 for side in ("left", "right")]
+        self.knees = [robot.names.index(side + "_knee_joint") for side in ("left", "right")]
         self.reset()
+
+    def capture(self):
+        self.reading = self.robot.state()
+        self.trace.append([self.reading["time"], *(self.reading["q"][knee] for knee in self.knees)])
 
     def reset(self):
         self.robot.reset()
         self.trace.clear()
-        self.trace.append([0.0, *self.robot.data.qpos[self.knees].tolist()])
+        self.capture()
+        self.start_height = self.reading["position"][2]
         self.rate = 1.0
         self.cmd = STOP
         self.paused = False
@@ -104,9 +109,7 @@ class Session:
                 self.cmd = STOP
                 self.source = "local"
         self.robot.step(self.cmd, active=self.active)
-        self.trace.append(
-            [round(self.robot.data.time, 4), *self.robot.data.qpos[self.knees].tolist()]
-        )
+        self.capture()
         if self.lesson == "walk" and self.robot.ticks >= 300:
             self.paused = True
             self.lesson = "done"
@@ -114,17 +117,20 @@ class Session:
             self.paused = True
             self.lesson = "dropped"
         if bridge:
-            bridge.publish(self.robot.state())
+            bridge.publish(self.reading)
 
     def values(self):
         r = self.robot
         return {
-            "t": round(r.ticks * r.dt, 4),
+            "t": self.reading["time"],
+            "backend": r.backend,
+            "startHeight": self.start_height,
             "policy": "student" if r.policy.model_file else "expert",
             "cmd": self.cmd,
-            "vx": float(r.velocity[0]),
-            "x": float(r.data.qpos[0]),
-            "z": float(r.data.qpos[2]),
+            "vx": self.reading["linear"][0],
+            "x": self.reading["position"][0],
+            "y": self.reading["position"][1],
+            "z": self.reading["position"][2],
             "knees": self.trace[-1][1:],
             "view": self.view,
             "rate": self.rate,
@@ -132,7 +138,7 @@ class Session:
             "active": self.active,
             "source": self.source,
             "ros": bool(self.bridge),
-            "fallen": bool(r.fallen),
+            "fallen": self.reading["fallen"],
             "lesson": self.lesson,
             "revision": self.revision,
         }
@@ -197,6 +203,8 @@ class Console:
                     az, el, dist = VIEWS[session.view]
                     if session.robot.fallen:
                         el = min(el, -30)
+                    if self.display is not None:
+                        self.display.update(session.reading)
                     rgb = camera.image(azimuth=az, elevation=el, distance=dist)
                     data = io.BytesIO()
                     Image.fromarray(rgb).save(data, format="JPEG", quality=86)
@@ -219,7 +227,9 @@ class Console:
 
     async def cleanup(self, app):
         # 宽图在窄窗口中只裁切地面两侧，保留完整头部与双脚。
-        self.camera = Camera(self.sim.robot, width=1248, height=560)
+        robot = self.sim.robot
+        self.display = None if robot.backend == "mujoco" else PoseDisplay(robot.display_model)
+        self.camera = Camera(self.display or robot, width=1248, height=560)
         task = asyncio.create_task(self.loop())
         try:
             yield
@@ -351,22 +361,26 @@ def make_app(session, port):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--port", type=int)
     parser.add_argument("--ros", action="store_true")
     parser.add_argument("--no-open", action="store_true", help="不自动打开浏览器")
     parser.add_argument(
         "--headless", action="store_true", help="只运行 ROS 2，不创建网页和图形上下文"
     )
-    trained.attach(parser)
+    backends.options(parser)
     args = parser.parse_args()
     if args.headless and not args.ros:
         parser.error("--headless 请配合 ./sim ros 使用")
-    port = args.port if args.port is not None else (8930 if args.ros else 8929)
+    default_port = {"mujoco": 8929, "physx": 8934, "newton": 8935}[args.backend]
+    port = args.port if args.port is not None else (8930 if args.ros else default_port)
     if not 1024 <= port <= 65535:
         parser.error("端口范围为 1024 至 65535")
-    robot = Robot(trained.select(parser, args))
-    with Bridge() if args.ros else nullcontext() as bridge:
+    model = trained.select(parser, args)
+    with (
+        backends.simulation(args.backend, model) as robot,
+        Bridge() if args.ros else nullcontext() as bridge,
+    ):
         session = Session(robot, bridge)
         if bridge:
             print("ROS 2 Jazzy 已启动。另开终端执行 ./sim ros2 topic list", flush=True)
@@ -382,7 +396,7 @@ def main():
         url = f"http://127.0.0.1:{port}/"
 
         def ready(_):
-            print(f"G1 实验室   {url}   在本终端按 Ctrl+C 退出。", flush=True)
+            print(f"G1 实验室 · {robot.backend}   {url}   在本终端按 Ctrl+C 退出。", flush=True)
             if not args.no_open and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
                 webbrowser.open(url)
 

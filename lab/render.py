@@ -15,6 +15,20 @@ def aim(camera, robot, azimuth=125, elevation=-12, distance=2.08):
     camera.lookat[:] = [*robot.data.qpos[:2], height]
 
 
+class PoseDisplay:
+    """用 29 轴显示模型绘制另一物理后端的位姿，不调用 MuJoCo 的动力学积分。"""
+
+    def __init__(self, model):
+        self.model = model
+        self.data = mj.MjData(model)
+
+    def update(self, state):
+        self.data.time = state["time"]
+        self.data.qpos[:] = [*state["position"], *state["quaternion"], *state["q"]]
+        # 渲染器需要世界系几何、灯光和相机位姿。这里计算的位置量不会反馈给物理后端。
+        mj.mj_fwdPosition(self.model, self.data)
+
+
 class Camera:
     def __init__(self, robot, width=960, height=600):
         self.robot = robot

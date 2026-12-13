@@ -26,12 +26,14 @@
           </svg>
           <h1>G1 运动实验室</h1>
         </div>
-        <span class="stack">MuJoCo <b>·</b> 29 轴</span>
+        <span class="stack"><span id="engine">物理后端</span> <b>·</b> 29 轴</span>
         <nav class="resources" aria-label="实验与项目">
+          <a href="/lessons">分步教程</a>
           <a href="/study">实验分析</a>
           <a href="/replay">轨迹回放</a>
           <a href="/regress">跨仿真</a>
           <a href="/training">步态训练</a>
+          <a href="/stress">扰动实验</a>
           <a href="/plan">开发计划</a>
           <a href="/log">开发记录</a>
         </nav>
@@ -50,7 +52,7 @@
       <section class="workspace">
         <article class="stage" aria-label="机器人仿真画面">
           <div class="picture">
-            <img id="scene" alt="MuJoCo 中的宇树 G1 实时仿真" />
+            <img id="scene" alt="宇树 G1 实时仿真" />
             <div class="readout">
               <span id="runState">正在载入</span><span id="time">0.00 s</span>
             </div>
@@ -66,6 +68,7 @@
                 <option value="above">俯视</option>
               </select>
             </label>
+            <span id="stageBackend"></span>
             <div id="warning" hidden></div>
           </div>
           <div class="transport">
@@ -96,6 +99,9 @@
             </div>
             <div>
               X 轴位移<strong><span id="x">–</span> <small>m</small></strong>
+            </div>
+            <div>
+              Y 轴位移<strong><span id="y">–</span> <small>m</small></strong>
             </div>
             <div>
               骨盆高度<strong><span id="z">–</span> <small>m</small></strong>
@@ -157,7 +163,8 @@
           <a id="review" href="/study" hidden>分解 6 秒位移差距 →</a>
         </article>
         <p class="footnote">
-          策略推理 50 Hz <span>·</span> 物理仿真 500 Hz <span>·</span> 仅限仿真
+          <b id="engineInfo">仅限仿真</b><br />
+          策略推理 50 Hz <span>·</span> 物理仿真 500 Hz
         </p>
       </aside>
     </main>
@@ -184,6 +191,14 @@
           <p>
             W / S 前进和后退，A / D 侧移，Q / E 左右转弯，R
             重置。方向键可微调当前滑块。指令持续生效，直到发送新指令。
+          </p>
+        </li>
+        <li>
+          <b>更换物理后端</b>
+          <p>
+            <code>./sim start --backend physx</code> 打开独立 PhysX，换成
+            <code>newton</code> 使用 Newton。两者都用 MuJoCo 的 29 轴网格显示姿态。
+            查看<a href="/lessons#lesson-10">后端对照实验</a>。
           </p>
         </li>
         <li>

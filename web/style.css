@@ -170,6 +170,9 @@ aside {
   aspect-ratio: 1.6;
   color: #fff;
 }
+#scene:not([src]) {
+  visibility: hidden;
+}
 #scene {
   display: block;
   position: absolute;
@@ -191,6 +194,25 @@ aside {
 }
 .readout {
   left: 18px;
+}
+#stageBackend {
+  position: absolute;
+  bottom: 13px;
+  left: 14px;
+  font: 12px var(--mono);
+  padding: 5px 9px;
+  border-radius: 6px;
+  color: #f2fbff;
+  background: #0e2336bd;
+  pointer-events: none;
+}
+#stageBackend:empty {
+  display: none;
+}
+@media (min-width: 1421px) {
+  #stageBackend {
+    display: none;
+  }
 }
 #runState:before {
   display: inline-block;
@@ -394,7 +416,7 @@ progress {
 }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: 18px;
   padding-bottom: 18px;
   border-bottom: 1px solid #e4ebeb;
@@ -402,7 +424,7 @@ progress {
   font-size: 13px;
 }
 .metrics div {
-  padding-left: 24px;
+  padding-left: clamp(10px, 1.4vw, 22px);
   border-left: 1px solid #e4ebeb;
 }
 .metrics div:first-child {
@@ -634,7 +656,7 @@ code {
     font-size: 11px;
   }
   .metrics div {
-    padding-left: 12px;
+    padding-left: 7px;
   }
   .metrics strong {
     font-size: 17px;
@@ -676,7 +698,7 @@ dialog a {
   text-align: center;
   margin-top: 7px;
 }
-@media (max-width: 1200px) {
+@media (max-width: 1420px) {
   .stack {
     display: none;
   }
@@ -685,7 +707,7 @@ dialog a {
     margin-left: 0;
   }
 }
-@media (max-width: 980px) {
+@media (max-width: 1160px) {
   .bar {
     height: auto;
     flex-wrap: wrap;
@@ -693,6 +715,7 @@ dialog a {
     gap: 7px;
   }
   .resources {
+    flex-wrap: wrap;
     order: 3;
     width: 100%;
     justify-content: space-around;
@@ -701,6 +724,25 @@ dialog a {
   }
   .resources a {
     font-size: 13px;
+  }
+}
+@media (max-width: 480px) {
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 14px;
+  }
+  .metrics div:nth-child(odd) {
+    border-left: none;
+    padding-left: 0;
+  }
+  .resources {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .resources a {
+    text-align: center;
+    padding: 6px 2px;
+    font-size: 12px;
   }
 }
 @media (max-width: 375px) {
@@ -712,13 +754,5 @@ dialog a {
   }
   .tools {
     gap: 5px;
-  }
-}
-
-@media (max-width: 480px) {
-  .resources { flex-wrap: wrap; }
-  .resources a {
-    padding: 6px 2px;
-    font-size: 12px;
   }
 }

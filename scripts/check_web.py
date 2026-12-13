@@ -12,7 +12,7 @@ from PIL import Image
 async def read_frame(ws, key, value):
     state = None
     while True:
-        packet = await ws.receive(timeout=4)
+        packet = await ws.receive(timeout=16)
         if packet.type == WSMsgType.TEXT:
             state = json.loads(packet.data)
         elif packet.type == WSMsgType.BINARY:
@@ -25,7 +25,7 @@ async def read_frame(ws, key, value):
             raise RuntimeError("没有收到仿真帧")
 
 
-async def verify(port):
+async def verify(port, backend, trial):
     url = f"http://127.0.0.1:{port}"
     async with ClientSession() as client:
         for path in [
@@ -77,7 +77,8 @@ async def verify(port):
         async with client.ws_connect(url + "/ws", origin=url) as ws:
             await ws.send_json({"op": "reset"})
             await ws.send_json({"op": "move", "value": [0.5, 0, 0]})
-            await read_frame(ws, "cmd", [0.5, 0, 0])
+            moved = await read_frame(ws, "cmd", [0.5, 0, 0])
+            assert moved["backend"] == backend and moved["active"]
             await ws.send_json({"op": "step"})
             state = await read_frame(ws, "paused", True)
             await ws.send_json({"op": "step"})
@@ -98,10 +99,31 @@ async def verify(port):
             assert history[-1][0] == new_state["t"]
             await ws.send_json({"op": "reset"})
             await read_frame(ws, "paused", False)
+            if trial:
+                await ws.send_json({"op": "trial"})
+                walk = await read_frame(ws, "lesson", "done")
+                assert walk["t"] == 6 and walk["paused"] and not walk["fallen"]
+                assert 2.4 < walk["x"] < 3.2 and abs(walk["y"]) < 0.4
+                await ws.send_json({"op": "drop"})
+                drop = await read_frame(ws, "lesson", "dropped")
+                assert drop["t"] == 1 and drop["paused"] and not drop["active"]
+                assert drop["fallen"] and drop["z"] < 0.25
+                print(
+                    f"{backend} · {walk['policy']} · 6 s 终点 ({walk['x']:.4f}, {walk['y']:+.4f}) m"
+                    f" · 撤力 1 s 高度 {drop['z']:.4f} m"
+                )
+                await ws.send_json({"op": "reset"})
+                upright = await read_frame(ws, "paused", False)
+                assert upright["active"] and not upright["fallen"] and upright["z"] > 0.7
     print("网页验证通过。已获取真实渲染帧，已测试单步、重连和来源限制。")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8929)
-    asyncio.run(asyncio.wait_for(verify(parser.parse_args().port), timeout=35))
+    parser.add_argument("--backend", choices=("mujoco", "physx", "newton"), default="mujoco")
+    parser.add_argument(
+        "--trial", action="store_true", help="额外验证行走、撤力和复位，使用单独的测试会话"
+    )
+    args = parser.parse_args()
+    asyncio.run(asyncio.wait_for(verify(args.port, args.backend, args.trial), timeout=90))

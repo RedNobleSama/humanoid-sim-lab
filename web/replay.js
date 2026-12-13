@@ -116,6 +116,12 @@
       }
     }
     $("one").hidden = frames.length < 50;
+    $("fall").hidden = data.fall == null;
+    if (data.fall != null) {
+      const time = fmt(frames[data.fall].t, 2);
+      $("fall").textContent = "首次跌倒 " + time + " s";
+      $("fall").onclick = () => seek(data.fall);
+    }
     if (data.mission) {
       const m = data.mission;
       $("exercise").textContent =
@@ -124,6 +130,9 @@
           : "比较「零速」和「判定」两帧。前者是仿真收到停车指令的时刻，后者是节点评估终点的时刻。两次前向读数之差就是停车期间继续移动的距离。";
     } else if (data.version === 1) {
       $("exercise").textContent = "对比第 1 秒和末帧的世界 X。用「全部 29 轴」查看两膝的弯曲角度。";
+    } else if (data.fall != null && frames[0].active) {
+      $("exercise").textContent =
+        "点「首次跌倒」，用左方向键回退几帧。骨盆高度低于 0.48 m，或机身向上轴的竖直分量小于 0.5，就判定为跌倒。对照目标角与实测角，看看偏差何时开始变大。";
     } else if (!frames[0].feet) {
       $("exercise").textContent = "对比目标角与实测角，观察力矩如何随跟踪误差变化。";
     } else if (!frames[0].active) {

@@ -72,8 +72,22 @@ function link() {
 }
 
 function render(state) {
+  if (state.backend !== sample?.backend) {
+    const title = { mujoco: "MuJoCo", physx: "独立 PhysX", newton: "Newton / MJWarp" }[
+      state.backend
+    ];
+    $("engine").textContent = title;
+    $("stageBackend").textContent = title + "  ·  29 轴";
+    $("engineInfo").textContent =
+      state.backend === "mujoco"
+        ? "MuJoCo 动力学与显示 · 仅限仿真"
+        : title + " 动力学 · MuJoCo 显示";
+    $("scene").alt = title + " 中的宇树 G1 实时仿真";
+    document.title = "G1 · " + title + (state.ros ? " · ROS 2" : "");
+  }
   if (state.policy !== sample?.policy) {
-    document.querySelector("h1").textContent = state.policy === "student" ? "G1 学生策略" : "G1 运动实验室";
+    document.querySelector("h1").textContent =
+      state.policy === "student" ? "G1 学生策略" : "G1 运动实验室";
   }
   const fresh = !sample || state.revision !== sample.revision;
   if (historyData.length && state.t < historyData.at(-1)[0]) historyData = [];
@@ -103,7 +117,7 @@ function render(state) {
     $("view").value = state.view;
     $("rate").value = String(state.rate);
   }
-  for (const id of ["x", "vx", "z"]) {
+  for (const id of ["x", "y", "vx", "z"]) {
     $(id).textContent = (Math.abs(state[id]) < 0.005 ? 0 : state[id]).toFixed(2);
   }
   if (performance.now() - controlsChanged > 100 || state.source === "ros" || state.paused) {
@@ -145,17 +159,24 @@ function updateLesson() {
       sample.x.toFixed(3) +
       " 米，相差 " +
       Math.abs(3 - sample.x).toFixed(3) +
-      " 米。起步需要加速，双脚交替支撑时速度也有波动。试试第二个实验。";
+      " 米。Y 轴位移 " +
+      sample.y.toFixed(3) +
+      " 米。换个后端再看，前进距离相近时，侧移方向相同吗？";
   } else if (done) {
     text =
-      "骨盆高度从 0.793 米降至 " +
+      "骨盆高度从 " +
+      sample.startHeight.toFixed(3) +
+      " 米降至 " +
       sample.z.toFixed(3) +
       " 米。站立时控制器需要持续调整关节。按 R 恢复，再比较两者的高度。";
   }
   $("lessonText").textContent = text;
   const review = $("review");
   review.hidden = !done;
-  if (done) {
+  if (done && (sample.backend !== "mujoco" || sample.policy === "student")) {
+    review.href = "/lessons#lesson-10";
+    review.textContent = "换一个后端对照 →";
+  } else if (done) {
     review.href = lab === 0 ? "/study" : "/study#stand";
     review.textContent = lab === 0 ? "分解 6 秒位移差距 →" : "对比四种站立条件 →";
   }

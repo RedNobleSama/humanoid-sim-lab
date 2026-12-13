@@ -443,6 +443,14 @@ dialog {
 .jumps button {
   font-size: 13px;
 }
+.jumps {
+  flex-wrap: wrap;
+}
+#fall {
+  background: #fff3e2;
+  color: #864717;
+  border-color: #f6d6aa;
+}
 aside {
   align-items: baseline;
   background: #e2f1ea;

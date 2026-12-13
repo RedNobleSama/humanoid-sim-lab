@@ -7,6 +7,8 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+from isaac.measure import is_fallen, pose
+
 from . import archive, geometry, trained
 from .trace import CONTACT_N, Sampler, parse
 
@@ -110,6 +112,17 @@ def demo(key):
     return parse(stream, robot.names), "教学样例 · " + label
 
 
+def first_fall(data):
+    """逐帧复用跨仿真的跌倒判据。v1 没有基座朝向，不能完整判定。"""
+    if data.version > 1:
+        for index, frame in enumerate(data.frames):
+            w, x, y, z = frame["quat"]
+            _, _, height, _, up = pose(frame["position"], (x, y, z, w))
+            if is_fallen(height, up):
+                return index
+    return None
+
+
 def payload(data, title, *, at=None, joint="left_knee_joint"):
     return {
         "title": title,
@@ -117,6 +130,7 @@ def payload(data, title, *, at=None, joint="left_knee_joint"):
         "names": data.names,
         "frames": data.frames,
         "index": data.locate(at),
+        "fall": first_fall(data),
         "joint": data.names.index(joint),
         "limit": CONTACT_N,
         "poses": geometry.poses(data.frames) if data.version > 1 else None,
@@ -131,7 +145,10 @@ def for_web(key):
         data, title = from_training(key)
     else:
         data, title = demo(key) if key in DEMOS else from_archive(key)
-    return payload(data, title)
+    record = payload(data, title)
+    if (key.startswith("stress-") or key == "first") and record["fall"] is not None:
+        record["index"] = record["fall"]
+    return record
 
 
 def encode(data):
