@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>G1 · 步态训练</title>
+  <title>__BRAND__ · 步态训练</title>
   <link rel="stylesheet" href="/study.css" />
   <link rel="stylesheet" href="/training.css" />
 </head>
 <body>
-  <header><div><b>G1 运动实验室 <span> / 步态训练</span></b><a href="/">返回实验台</a></div></header>
+  <header><div><b>__BRAND__ 运动实验室 <span> / 步态训练</span></b><a href="/">返回实验台</a></div></header>
   <main>
     <h1>从第一轮到独立行走</h1>
     <div id="empty" hidden><h2>还没有本地学生策略</h2>
-      <p>先运行 <code>./sim setup</code> 和 <code>./sim setup-lab</code>，再运行 <code>./sim imitate</code>。训练和跨仿真验证完成后刷新本页。</p>
+      <p>先运行 <code>./sim setup</code> 和 <code>./sim setup-lab</code>，再运行 <code>./sim imitate --robot __KEY__</code>。训练和跨仿真验证完成后刷新本页。</p>
     </div>
     <div id="report" hidden>
       <p id="intro"></p>
@@ -23,7 +23,7 @@
             <div class="controls">
               <select id="physics" aria-label="物理后端"><option value="0">MuJoCo</option><option value="5">独立 PhysX</option></select>
               <select id="signal" aria-label="轨迹指标">
-                <option value="3">骨盆高度 · m</option><option value="1">前进 X · m</option>
+                <option value="3">基座高度 · m</option><option value="1">前进 X · m</option>
                 <option value="2">侧移 Y · m</option><option value="4">航向 · °</option>
               </select>
             </div>
@@ -42,7 +42,7 @@
           <h2>同一指令下的表现</h2>
           <p>目标速度为 0.50 m/s。选择图上的时刻，比较三份策略的实际读数。</p>
           <div id="readings"></div>
-          <div id="links"><a href="/replay#first">回放第一轮</a><a href="/replay#student">回放最终步态</a><a href="/stress">扰动实验</a></div>
+          <div id="links"><a href="/replay?robot=__KEY__#first">回放第一轮</a><a href="/replay?robot=__KEY__#student">回放最终步态</a><a href="/stress">扰动实验</a></div>
           <small>三维回放记录来自 MuJoCo。曲线在首次跌倒后仍继续采样。</small>
         </aside>
       </div>
@@ -65,7 +65,7 @@
       </div>
       <details>
         <summary>三个误差分别说明什么？</summary>
-        <p>训练时，随机初始化的学生网络读取 480 维历史观测，学习预测原策略的 29 个动作。误差越小，表示在给定状态下越接近专家。训练误差汇总每批更新前的计算结果，留出误差使用每轮更新后的策略，按完整轨迹分组。</p>
+        <p>训练时，随机初始化的学生网络读取 __INPUTS__ 维历史观测，学习预测原策略的 __ACTIONS__ 个动作。误差越小，表示在给定状态下越接近专家。训练误差汇总每批更新前的计算结果，留出误差使用每轮更新后的策略，按完整轨迹分组。</p>
         <p>导出误差用同一批留出输入，比较学生网络在 PyTorch 和 ONNX Runtime 下的输出。这里比较同一个模型的两种表示。</p>
         <p>闭环测试中，每个策略都读取自己的物理反馈。一点点动作偏差，也会改变下一次输入。上面的两套曲线可以帮助判断策略在系统里能否持续行走。通过 6 秒测试并不代表能应对任意地形或真实硬件。</p>
       </details>

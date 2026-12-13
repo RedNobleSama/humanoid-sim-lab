@@ -13,6 +13,12 @@
       <div><h1>双机对照</h1><p>同一前向指令 · 各自的官方策略 · MuJoCo 同步回放</p></div>
       <div id="speeds" role="group" aria-label="前向速度"></div>
     </div>
+    <form id="compare" method="get" action="/matchup" hidden>
+      <input type="hidden" id="origin" name="robot">
+      <label>左侧 <select id="left" name="left"></select></label>
+      <label>右侧 <select id="right" name="right"></select></label>
+      <button type="submit">重新对照</button>
+    </form>
     <p id="loading" role="status">正在准备两款机型的网格与 50 Hz 采样…</p>
     <noscript>请启用 JavaScript 查看同步回放。</noscript>
     <div id="lab" hidden>

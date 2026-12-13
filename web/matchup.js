@@ -2,7 +2,32 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
-  const { runs, models } = JSON.parse($("measurements").textContent);
+  const { runs, models, choices, origin } = JSON.parse(
+    $("measurements").textContent,
+  );
+  if (choices && Object.keys(choices).length > 1) {
+    const pair = [$("left"), $("right")];
+    $("origin").value = origin;
+    pair.forEach((select, i) => {
+      for (const [id, label] of Object.entries(choices)) {
+        select.add(new Option(label, id));
+      }
+      select.value = runs[0].records[i].robot;
+    });
+    let last = pair.map((select) => select.value);
+    pair.forEach((select, i) => {
+      select.onchange = () => {
+        const other = pair[1 - i];
+        if (other.value === select.value) other.value = last[i];
+        last = pair.map((field) => field.value);
+      };
+    });
+    $("compare").hidden = false;
+    $("compare").onsubmit = () => {
+      $("loading").textContent = "正在运行独立的 6 秒行走实验…";
+      $("loading").hidden = false;
+    };
+  }
   const screens = [],
     colors = ["#056d56", "#3466b8"];
   const clock = $("frame"),

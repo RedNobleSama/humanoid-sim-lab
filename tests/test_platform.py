@@ -42,7 +42,7 @@ def test_profile_is_aligned_with_model_and_policy(robot):
         assert layout["jointBodies"][i] + 1 == m.joint(name).bodyid[0]
     assert layout["feet"] == [m.body(name).id - 1 for name in spec.feet]
     robot.step()
-    assert robot.policy.observation.shape == ({"g1": 480, "t1": 720}[spec.key],)
+    assert robot.policy.observation.shape == ({"g1": 480, "t1": 720, "n1": 960}[spec.key],)
     assert robot.state()["base"] == spec.base
     assert robot.state()["robot"] == spec.key
 
@@ -72,7 +72,7 @@ def test_walk_session_limits_and_reproducible_reset(robot):
     snapshot = session.values()
     assert snapshot["robot"] == robot.spec.key
     assert snapshot["t"] == 6 and snapshot["paused"] and snapshot["lesson"] == "done"
-    target = {"g1": 2.761, "t1": 2.316}[robot.spec.key]
+    target = {"g1": 2.761, "t1": 2.316, "n1": 2.933}[robot.spec.key]
     assert snapshot["x"] == pytest.approx(target, abs=0.12)
     assert abs(snapshot["y"]) < 0.3
     assert max(abs(row[1] - row[2]) for row in session.trace) > 0.16
@@ -180,12 +180,12 @@ def test_registry_and_unsupported_options():
         with pytest.raises(ValueError, match="机型"):
             get_robot(invalid)
     with pytest.raises(ValueError, match="学生"):
-        Robot("student.onnx", robot="t1")
+        Robot("student.onnx", robot="n1")
     with pytest.raises(ValueError, match="尚未接入"):
         get_robot("t1").validate("kit")
 
 
-@pytest.mark.skipif("t1" not in KEYS, reason="仅检查 G1")
+@pytest.mark.skipif("t1" not in KEYS, reason="未选择 T1")
 def test_t1_history_policy_order_and_fixed_camera():
     from robots.booster_t1.policy import T1Policy
 
@@ -215,3 +215,147 @@ def test_t1_history_policy_order_and_fixed_camera():
     np.testing.assert_array_equal(p.target[:2], [0, 0])
     robot.reset()
     assert not np.any(p.history) and not np.any(p.action)
+
+
+@pytest.mark.skipif("n1" not in KEYS, reason="未选择 N1")
+def test_n1_initial_pose_contact_and_network_mapping():
+    import mujoco as mj
+
+    from robots.fourier_n1.policy import N1Policy
+
+    r = Robot(robot="n1")
+    m, d, p = r.model, r.data, r.policy
+    assert m.body_mass.sum() == pytest.approx(39.727, abs=1e-5)
+    assert d.qpos[2] == pytest.approx(0.70) and d.ncon == 0
+    floor = m.geom(r.spec.floor).id
+    for name in r.spec.feet:
+        # 同一只脚包含网格与薄碰撞盒。只查网格会高估离地距离。
+        ids = np.flatnonzero(
+            (m.geom_bodyid == m.body(name).id) & ((m.geom_contype | m.geom_conaffinity) != 0)
+        )
+        gaps = [mj.mj_geomDistance(m, d, floor, i, 1.0, None) for i in ids]
+        assert min(gaps) == pytest.approx(0.008476, abs=1e-5)
+    assert len(geometry.meshes("n1")["parts"]) == 29
+    np.testing.assert_array_equal(m.joint("left_hip_pitch_joint").axis, [0, 1, 0])
+    np.testing.assert_allclose(m.jnt_range[1], [-2.617, 2.617])
+    np.testing.assert_allclose(m.actuator_ctrlrange[0], [-95, 95])
+    np.testing.assert_allclose(np.rad2deg(p.rest[:6]), [-14, 0, 0, 29.5, 0, -13.7])
+    assert r.names[4:6] == ["left_ankle_roll_joint", "left_ankle_pitch_joint"]
+    assert r.names[12] == "waist_yaw_joint"
+    assert r.names[0] == "left_hip_pitch_joint"
+    with pytest.raises(ValueError):
+        N1Policy(r.names[:-1] + [r.names[0]])
+    with pytest.raises(ValueError):
+        p.set_action(np.zeros(21))
+    with pytest.raises(ValueError):
+        p.predict(np.zeros(720))
+    with pytest.raises(ValueError):
+        p.predict(np.full(960, np.nan))
+    r.step((0.5, 0, 0))
+    assert p.history.shape == (20, 48) and not p.history[:-1].any()
+    np.testing.assert_allclose(p.history[-1, :9], [0.5, 0, 0, 0, 0, 0, 0, 0, -1])
+    np.testing.assert_allclose(p.action[:3], [-0.05230083, 0.15928784, -0.03563765], atol=2e-6)
+    previous = p.action.copy()
+    angular = d.sensor(r.spec.gyro).data.copy()
+    dq = d.qvel[6:19].copy()
+    r.step((0.1, -0.2, 0.2))
+    np.testing.assert_allclose(p.history[-1, :3], [0.1, -0.2, 0.05])
+    np.testing.assert_allclose(p.history[-1, 3:6], angular * 0.25, atol=1e-7)
+    np.testing.assert_allclose(p.history[-1, 22:35], dq * 0.1, atol=1e-6)
+    np.testing.assert_array_equal(p.history[-1, 35:], previous)
+    np.testing.assert_array_equal(p.target[13:], np.zeros(10))
+    assert d.ncon > 0
+    p.set_action(np.full(13, 1e3))
+    np.testing.assert_allclose(p.target[:13], p.rest[:13] + p.upper)
+    r.reset()
+    assert not p.history.any() and not p.action.any()
+    # 电机顺序变化时仍按同一组名字分配动作。
+    rev = N1Policy(list(reversed(r.names)))
+    rev.set_action(previous)
+    np.testing.assert_allclose(rev.target[::-1][:13], p.rest[:13] + previous)
+    np.testing.assert_allclose(rev.target[::-1][13:], 0)
+
+
+def test_joint_rig_and_replay_preserve_initial_robot(robot, tmp_path):
+    from lab import joint
+
+    key = robot.spec.key
+    start = robot.data.qpos.copy()
+    record = joint.sample(key)
+    info = record["joints"][record["joint"]]
+    assert info["motor"] == robot.names.index("left_hip_pitch_joint")
+    assert info["action"] == robot.policy.ids.tolist().index(info["motor"])
+    assert list(record["joints"]) == robot.names
+    rig = joint.rig(key)
+    assert rig.model.nq == robot.spec.axes
+    assert not rig.model.opt.gravity.any()
+    assert record["frames"][100]["target"] == pytest.approx(info["rest"] + 20)
+    assert len(record["frames"]) == 201
+    assert record["frames"][0]["angle"] == pytest.approx(info["rest"])
+    assert record["frames"][50]["angle"] < record["frames"][50]["target"]
+    assert record["frames"][-1]["target"] == pytest.approx(info["rest"])
+    assert all(info["torque"][0] <= f["effort"] <= info["torque"][1] for f in record["frames"])
+    assert record["frames"][50]["angle"] > joint.sample(key, gain=0.6)["frames"][50]["angle"]
+    np.testing.assert_array_equal(robot.data.qpos, start)
+    assert robot.ticks == 0 and robot.policy.observation is None
+    f = tmp_path / "bench.csv"
+    f.write_text(record["csv"])
+    assert joint.read_csv(f) == record
+    html = joint.page(key, record)
+    assert "<script src=" not in html and "__JOINT__" not in html
+    assert 'rel="stylesheet"' not in html
+    assert "left_hip_pitch_joint" in html
+    if key == "n1":
+        assert record["frames"][50]["angle"] == pytest.approx(-6.317, abs=0.01)
+        assert record["joints"]["left_wrist_yaw_joint"]["action"] is None
+        assert "FFTAI/Wiki-GRx-Mujoco" in html
+    if key == "t1":
+        assert record["joints"]["aahead_yaw_joint"]["action"] is None
+    with pytest.raises(ValueError, match="机型"):
+        joint.read_csv(f, next(k for k in ROBOTS if k != key))
+    lines = record["csv"].splitlines()
+    for problem in (
+        lines[:-1],
+        lines[:5] + lines[6:7] + lines[5:6] + lines[7:],
+        [lines[0].replace("target_rad", "actual"), *lines[1:]],
+    ):
+        f.write_text("\n".join(problem))
+        with pytest.raises(ValueError):
+            joint.read_csv(f)
+    for invalid in (
+        {"name": "../" + key},
+        {"degrees": np.nan},
+        {"degrees": 46},
+        {"gain": 0},
+        {"gain": np.inf},
+    ):
+        with pytest.raises(ValueError):
+            joint.sample(key, **invalid)
+    lo, hi = info["range"]
+    assert lo < 0 < hi
+    assert joint.sample(key, degrees=-10)["frames"][100]["target"] == pytest.approx(
+        info["rest"] - 10
+    )
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_gym_and_deployment_match_every_control_tick(key):
+    from lab.gait import GaitEnv, audit
+
+    spec = get_robot(key)
+    env = GaitEnv(3, robot=key)
+    initial, _ = env.reset(seed=27, options={"jitter": 0.01})
+    assert env.observation_space.contains(initial)
+    assert initial.shape == (spec.observations,)
+    assert env.action_space.contains(env.expert())
+    assert env.expert().shape == (spec.actions,)
+    if key != "g1":
+        result = audit(key)
+        assert result["matched"] == 300
+        assert result["stack"] * result["observations"][-1]["stop"] == spec.observations
+        assert len(result["held"]) == spec.axes - spec.actions
+        assert len(result["sample"]["joints"]) == spec.actions
+        if key == "t1":
+            assert result["held"] == ["aahead_yaw_joint", "aahead_pitch_joint"]
+            assert result["sample"]["joints"][15]["motor_index"] == 14
+    env.close()

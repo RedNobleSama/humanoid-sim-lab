@@ -18,25 +18,6 @@
   let graph, x0, x1;
   const fmt = (v, n = 3) =>
     v == null ? "—" : (Math.abs(v) < 0.5 * 10 ** -n ? 0 : v).toFixed(n);
-  function jointLabel(name) {
-    const parts = name.replace(/_joint$/, "").split("_");
-    const words = {
-      aahead: "头部",
-      left: "左",
-      right: "右",
-      hip: "髋",
-      knee: "膝",
-      ankle: "踝",
-      waist: "腰",
-      shoulder: "肩",
-      elbow: "肘",
-      wrist: "腕",
-      pitch: "俯仰",
-      roll: "横滚",
-      yaw: "偏航",
-    };
-    return parts.map((p) => words[p] || p).join("");
-  }
   function group(name) {
     if (name.startsWith("aahead")) return "头部";
     if (name.startsWith("waist")) return "腰部";

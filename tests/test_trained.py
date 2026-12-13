@@ -54,3 +54,44 @@ def test_training_report_is_offline_and_does_not_load_local_html():
     assert "<script src=" not in output and '<link rel="stylesheet"' not in output
     assert '<div id="links" hidden>' in output
     assert "__TRAINING__" not in output
+
+
+def test_t1_training_is_isolated_from_g1_and_n1(tmp_path, monkeypatch):
+    monkeypatch.setattr(trained, "STORE", tmp_path)
+    run_id = "20261213-224500-12ee12"
+    t = tmp_path / "t1" / run_id
+    t.mkdir(parents=True)
+    file = t / "student.onnx"
+    file.write_bytes(b"test-t1")
+    meta = {
+        "version": 2,
+        "id": run_id,
+        "robot": "t1",
+        "sha256": {"student.onnx": archive.digest(file)},
+    }
+    (t / "manifest.json").write_text(json.dumps(meta))
+    assert trained.index() == []
+    assert trained.model("student", "t1") == file
+    assert trained.model(run_id, "t1") == file
+    with pytest.raises(ValueError):
+        trained.model(run_id, "g1")
+    with pytest.raises(ValueError):
+        trained.model(run_id, "n1")
+    for other in ({"id": "20261213-231500-aabbaa"}, {"robot": "g1"}, {"version": 1}):
+        (t / "manifest.json").write_text(json.dumps(meta | other))
+        with pytest.raises(ValueError, match="校验"):
+            trained.model("student", "t1")
+    html = trained.page({"robot": "t1"})
+    assert "加速进化 T1" in html and "720 维" in html and "21 个动作" in html
+    assert "G1" not in html and "/replay?robot=t1#first" in html
+
+
+def test_t1_exploration_covers_stance_strafe_forward_turn_and_reverse():
+    plan = [imitate.t1_instructions(np.random.default_rng(n), n) for n in range(14)]
+    samples = np.stack([p["command"][0] for p, _ in plan])
+    assert not samples[0].any()
+    assert abs(samples[1, 1]) > 0.3 and samples[1, 0] == 0
+    assert samples[5, 0] > 0.4 and samples[5, 2] != 0
+    assert samples[9, 0] < 0
+    assert all(0 < p["jitter"] <= 0.02 and 0 <= noise <= 0.14 for p, noise in plan)
+    assert not np.array_equal(plan[3][0]["command"][0], plan[3][0]["command"][-1])

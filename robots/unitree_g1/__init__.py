@@ -15,6 +15,7 @@ G1 = RobotSpec(
     port=8929,
     axes=29,
     actions=29,
+    observations=480,
     asset_dir="unitree",
     lock="scripts/assets.lock.json",
     scene="scene_29dof.xml",

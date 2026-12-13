@@ -13,9 +13,11 @@ case "$command_name" in
 多品牌人形机器人实验室 · 只控制仿真
   ./sim robots               查看已接入的机型、控制维数和物理后端
   ./sim start --robot t1     加速进化 T1，默认端口 8936（G1 为 8929）
+  ./sim start --robot n1     傅利叶 N1，默认端口 8939
+  ./sim joint --robot n1     固定基座，观察左髋跟踪角度，支持 --joint、--degrees、--csv、--html
   ./sim walk --robot t1      在 MuJoCo 中用官方策略行走，支持 --csv、--video
   ./sim ros-check --robot t1 核对 T1 的 23 轴和 ROS 2 反馈
-  ./sim matchup              同一条速度指令对照 G1 和 T1，支持 --csv 和 --html
+  ./sim matchup --robots t1 n1   任选两台对照，默认 G1 与 T1，支持 --csv 和 --html
   ./sim doctor               查看本机环境及可选组件
   ./sim plan                 查看优先级与下一项任务，可加 --all 或 --html
   ./sim setup                安装 MuJoCo 并校验所有机型，可加 --robot t1
@@ -24,10 +26,10 @@ case "$command_name" in
   ./sim serve / ./sim stop   后台开启或关闭本机实验台（用户级 systemd）
   ./sim lesson               从 Python 读取每秒的位移和膝关节角度
   ./sim compare --robot t1   同一份 T1 策略分别在 MuJoCo 和 PhysX 行走
-  ./sim imitate              从 G1 专家轨迹训练 29 轴策略并在两套引擎验证
+  ./sim imitate --robot t1   训练学生策略并在两套引擎验证，默认 G1
   ./sim stress               摩擦、质量和两种延迟的对照，支持 --repeat latest
   ./sim walk --policy student  用自己训练的最新策略走 6 秒
-  ./sim gait                 逐帧核对 29 轴训练环境和部署接口，可导出 --json
+  ./sim gait --robot n1      逐帧核对训练环境和部署接口，可导出 --json
   ./sim study                对照 6 组速度与 4 组站立实验，可加 --html、--csv
   ./sim record walk          归档一次实验，另支持 study、compare
   ./sim records              查看本机归档编号、参数与 Git 版本
@@ -38,7 +40,7 @@ case "$command_name" in
   ./sim walk --passive       关掉电机，做自由跌落实验
   ./sim setup-ros            下载 ROS 2 Jazzy 官方镜像
   ./sim ros                  带 ROS 2 的实验台，端口 8930，可用 --headless
-  ./sim start --backend physx   独立 PhysX / Newton，G1 为 8934 / 8935，T1 为 8937 / 8938
+  ./sim start --backend physx   独立 PhysX / Newton，G1 为 8934 / 8935，T1 为 8937 / 8938，N1 为 8940 / 8941
   ./sim ros --backend physx     在 8930 打开物理后端并接入 ROS 2
   ./sim ros2 topic list      在另一个终端使用 ROS 2
   ./sim ros-goal             按里程计前进 2 m，支持 --check-loss、--live 和 --html
@@ -52,7 +54,7 @@ case "$command_name" in
   ./sim compare              同一份策略，比较 MuJoCo 和 Isaac Lab / PhysX
   ./sim compare --html runs/paths.html  导出可离线拖动的轨迹图
   ./sim compare --backend newton  改用 Newton / MJWarp
-  ./sim regress              四种步态的跨仿真回归，支持 --backend both 或 --verify 目录
+  ./sim regress --robot t1   四种步态跨仿真回归，默认 G1，支持 --backend both 或 --verify 目录
   ./sim tensorboard          查看本地训练曲线
 HELP
         exit 0 ;;
@@ -76,58 +78,59 @@ HELP
         uv sync --project isaac --frozen --python 3.12
         uv pip check --python "$lab_env/bin/python"
         exec "$lab_env/bin/python" scripts/assets.py --isaac ;;
-    compare|regress|ros-check|ros-goal|start|ros)
+    compare|regress|ros-check|ros-goal|start|ros|imitate)
         if [[ ! -x "$python_bin" ]]; then echo '请先执行 ./sim setup' >&2; exit 1; fi
-        if [[ "$command_name" == regress ]]; then
-            for arg in "$@"; do
-                case "$arg" in
-                    --verify|--verify=*|-h|--help) exec "$python_bin" -m isaac.regression "$@" ;;
-                esac
-            done
-        else
-            case "$command_name" in
-                start|ros)
-                    export MUJOCO_GL="${MUJOCO_GL:-egl}"
-                    entry_module=lab.web
-                    if [[ "$command_name" == ros ]]; then set -- --ros "$@"; fi
-                    if [[ "$command_name" == start ]] && { (( $# == 0 )) ||
-                        [[ $# == 2 && "$1" == --robot ]] ||
-                        [[ $# == 1 && "$1" == --robot=* ]]; } &&
-                        bash scripts/service.sh running "$@" 2>/dev/null; then
-                        port=$(python3 -m robots --port "$@")
-                        echo "实验台已在后台运行  http://127.0.0.1:$port/  执行 ./sim stop $* 可停止。"
-                        if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
-                            "$python_bin" -m webbrowser "http://127.0.0.1:$port/"
-                        fi
-                        exit 0
+        case "$command_name" in
+            regress)
+                entry_module=isaac.regression
+                for arg in "$@"; do
+                    case "$arg" in
+                        --verify|--verify=*) exec "$python_bin" -m "$entry_module" "$@" ;;
+                    esac
+                done
+                ;;
+            start|ros)
+                export MUJOCO_GL="${MUJOCO_GL:-egl}"
+                entry_module=lab.web
+                if [[ "$command_name" == ros ]]; then set -- --ros "$@"; fi
+                if [[ "$command_name" == start ]] && { (( $# == 0 )) ||
+                    [[ $# == 2 && "$1" == --robot ]] ||
+                    [[ $# == 1 && "$1" == --robot=* ]]; } &&
+                    bash scripts/service.sh running "$@" 2>/dev/null; then
+                    port=$(python3 -m robots --port "$@")
+                    echo "实验台已在后台运行  http://127.0.0.1:$port/  执行 ./sim stop $* 可停止。"
+                    if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+                        "$python_bin" -m webbrowser "http://127.0.0.1:$port/"
                     fi
-                    ;;
-                compare) entry_module=isaac.compare ;;
-                ros-check) entry_module=lab.ros ;;
-                ros-goal) entry_module=lab.goal ;;
+                    exit 0
+                fi
+                ;;
+            compare) entry_module=isaac.compare ;;
+            imitate) entry_module=isaac.imitate ;;
+            ros-check) entry_module=lab.ros ;;
+            ros-goal) entry_module=lab.goal ;;
+        esac
+        # 逐个读取参数，避免把输出路径中的文字当成后端选择。
+        previous=""
+        backend=mujoco
+        robot=g1
+        for arg in "$@"; do
+            if [[ "$previous" == --robot ]]; then robot="$arg"; fi
+            if [[ "$previous" == --backend ]]; then backend="$arg"; fi
+            case "$arg" in
+                --robot=*) robot="${arg#--robot=}" ;;
+                --backend=*) backend="${arg#--backend=}" ;;
+                -h|--help) exec "$python_bin" -m "$entry_module" "$@" ;;
             esac
-            # 逐个读取参数，避免把输出路径中的文字当成后端选择。
-            previous=""
-            backend=mujoco
-            robot=g1
-            for arg in "$@"; do
-                if [[ "$previous" == --robot ]]; then robot="$arg"; fi
-                if [[ "$previous" == --backend ]]; then backend="$arg"; fi
-                case "$arg" in
-                    --robot=*) robot="${arg#--robot=}" ;;
-                    --backend=*) backend="${arg#--backend=}" ;;
-                    -h|--help) exec "$python_bin" -m "$entry_module" "$@" ;;
-                esac
-                previous="$arg"
-            done
-            if [[ "$command_name" != compare && "$backend" != physx && "$backend" != newton ]]; then
-                exec "$python_bin" -u -m "$entry_module" "$@"
-            fi
+            previous="$arg"
+        done
+        if [[ "$command_name" != compare && "$command_name" != regress && "$command_name" != imitate && "$backend" != physx && "$backend" != newton ]]; then
+            exec "$python_bin" -u -m "$entry_module" "$@"
         fi
         ;&
-    train|tensorboard|cartpole|imitate)
+    train|tensorboard|cartpole)
         if [[ "$command_name" == train && $# -gt 3 ]]; then
-            echo '用法 ./sim train [g1|cartpole] [迭代次数] [newton|physx]，暂无 T1 训练任务' >&2
+            echo '用法 ./sim train [g1|cartpole] [迭代次数] [newton|physx]，T1 行为克隆请用 ./sim imitate --robot t1' >&2
             exit 2
         fi
         if [[ ! -x "$lab_env/bin/isaaclab" ]]; then
@@ -144,16 +147,8 @@ HELP
             "$lab_env/bin/python" scripts/assets.py --offline --robot "$robot"
             exec "$lab_env/bin/python" -u -m "$entry_module" "$@"
         fi
-        if [[ "$command_name" == imitate ]]; then
-            "$lab_env/bin/python" scripts/assets.py --offline --robot g1
-            exec "$lab_env/bin/python" -u -m isaac.imitate "$@"
-        fi
         if [[ "$command_name" == cartpole ]]; then
             exec "$lab_env/bin/python" -m isaac.cartpole "$@"
-        fi
-        if [[ "$command_name" == regress ]]; then
-            "$lab_env/bin/python" scripts/assets.py --offline --robot g1
-            exec "$lab_env/bin/python" -m isaac.regression "$@"
         fi
         if [[ "$command_name" == tensorboard ]]; then
             exec tensorboard --logdir logs/rsl_rl --host 127.0.0.1 --port 6006
@@ -184,6 +179,7 @@ case "$command_name" in
     replay) exec "$python_bin" -m lab.replay "$@" ;;
     study) exec "$python_bin" -m lab.study "$@" ;;
     lesson) exec "$python_bin" -m examples.first_walk "$@" ;;
+    joint) exec "$python_bin" -m lab.joint "$@" ;;
     matchup) exec "$python_bin" -m lab.matchup "$@" ;;
     check)
         if [[ "${1:-}" == --robot || "${1:-}" == --robot=* ]]; then

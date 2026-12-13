@@ -16,6 +16,7 @@ class RobotSpec:
     port: int
     axes: int
     actions: int
+    observations: int
     asset_dir: str
     lock: str
     scene: str
@@ -33,6 +34,9 @@ class RobotSpec:
     policy: Callable
     backends: tuple[str, ...] = ("mujoco",)
     lab_ports: tuple[int, int] | None = None
+    visual_group: int = 1
+    mesh_tones: tuple[float, float] | None = None
+    model_source: str = ""
     student: bool = False
     accelerometer_site: str | None = None
     limits: tuple = ((-0.5, 1.0), (-0.3, 0.3), (-0.2, 0.2))
@@ -65,7 +69,7 @@ class RobotSpec:
         if backend not in self.backends:
             raise ValueError(f"{self.label} 尚未接入 {backend}，可选 {', '.join(self.backends)}")
         if student and not self.student:
-            raise ValueError(f"{self.label} 仅支持官方策略，不能加载 G1 学生策略")
+            raise ValueError(f"{self.label} 仅支持官方策略，不能加载学生策略")
 
     def check_assets(self, *, model_only=False):
         files = json.loads(self.manifest.read_text())["files"]

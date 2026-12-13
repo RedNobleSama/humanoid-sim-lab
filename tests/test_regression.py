@@ -91,7 +91,7 @@ def test_archive_is_self_contained_and_recomputed(tmp_path, monkeypatch):
 
 
 def test_aborted_worker_never_publishes_incomplete_archive(tmp_path, monkeypatch):
-    monkeypatch.setattr(regression.archive, "versions", lambda _: {"source_sha256": {}})
+    monkeypatch.setattr(regression.archive, "versions", lambda *args: {"source_sha256": {}})
 
     def fail(*_, **kwargs):
         raise RuntimeError("模拟异常")
@@ -100,3 +100,81 @@ def test_aborted_worker_never_publishes_incomplete_archive(tmp_path, monkeypatch
     with pytest.raises(RuntimeError):
         regression.run("physx", tmp_path / "abort")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_t1_uses_its_own_protocol_and_diagnostic_frames(tmp_path, monkeypatch):
+    from isaac.measure import T1_CASES
+
+    monkeypatch.setattr(regression, "STORE", tmp_path)
+    assert T1_CASES["strafe"].lateral == 0.45
+    samples = {k: synthetic(c) for k, c in T1_CASES.items()}
+    for rows in samples.values():
+        for r in rows:
+            r[3] = r[8] = 0.68
+    assert all(r["passed"] for r in regression.scores({"physx": samples}, "t1"))
+    with pytest.raises(ValueError):
+        regression.scores({"physx": samples}, "g1")
+    samples["strafe"][8][8] = 0.46
+    samples["strafe"][20][3] = 0.40
+    samples["turn"][-1][2] = 0
+    folder = tmp_path / "t1" / "20261213-114422-physx-abcdef"
+    folder.mkdir(parents=True)
+    results = regression.save(folder, {"physx": samples}, {}, "t1")
+    assert results == regression.check(folder, "t1")
+    assert results[2]["failure"] == 8 and results[2]["fall"] == 20
+    assert results[2]["metrics"][1]["fall_s"] is None
+    assert results[3]["failure"] == 299
+    assert results[2]["csv_start"] == 602
+    html = regression.latest_page("t1")
+    assert "加速进化 T1" in html and "G1" not in html and "0.41 m" in html
+    assert '"csv_start":602' in html
+    assert "没有本地回归" in regression.latest_page()
+    with pytest.raises(ValueError, match="机型"):
+        regression.check(folder, "g1")
+    path = folder / "trace.csv"
+    path.write_text(path.read_text().replace("t1,physx,walk", "g1,physx,walk", 1))
+    with pytest.raises(ValueError, match="机型"):
+        regression.load_trace(path)
+
+
+def test_existing_g1_archives_remain_readable(tmp_path):
+    import csv
+
+    trials = {"newton": {k: synthetic(c) for k, c in CASES.items()}}
+    trace = tmp_path / "trace.csv"
+    with trace.open("x", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(regression.HEADER)
+        for key, rows in trials["newton"].items():
+            writer.writerows(["newton", key, *row] for row in rows)
+    html = tmp_path / "report.html"
+    html.write_text("G1")
+    results = regression.scores(trials)
+    assert all("lateral" not in item["case"] for item in results)
+    meta = {
+        "schema": 1,
+        "created": "2026",
+        "environment": {},
+        "seconds": 6,
+        "results": results,
+        "csv_sha256": regression.archive.digest(trace),
+        "html_sha256": regression.archive.digest(html),
+    }
+    (tmp_path / "manifest.json").write_text(json.dumps(meta))
+    assert regression.validated(tmp_path)["robot"] == "g1"
+    with pytest.raises(ValueError):
+        regression.validated(tmp_path, "t1")
+
+
+def test_same_axis_count_is_not_the_same_baseline():
+    from isaac.measure import N1_CASES, T1_CASES, protocol
+
+    assert protocol("n1")[0]["strafe"].lateral == 0.30
+    assert protocol("t1")[0]["strafe"].lateral == 0.45
+    rows = synthetic(N1_CASES["strafe"])
+    for row in rows:
+        row[3] = row[8] = 0.68
+    assert summarize(N1_CASES["strafe"], rows, robot="n1")["passed"]
+    assert not summarize(T1_CASES["strafe"], rows, robot="t1")["passed"]
+    with pytest.raises(ValueError, match="机型"):
+        summarize(N1_CASES["strafe"], rows, robot="t1")

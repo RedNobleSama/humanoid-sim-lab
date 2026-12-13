@@ -33,13 +33,18 @@ async def verify(port, backend, trial, robot=None):
         robot = robot or info["default"]
         assert robot in info["robots"] and info["backend"] == backend and not info["ros"]
         selected = "?robot=" + robot
-        axes, min_x, height = {"g1": (29, 2.4, 0.7), "t1": (23, 2.0, 0.63)}[robot]
+        axes, min_x, height = {"g1": (29, 2.4, 0.7), "t1": (23, 2.0, 0.63), "n1": (23, 2.6, 0.63)}[
+            robot
+        ]
         for path in [
             "/",
             "/app.js",
             "/style.css",
             "/plan",
             "/robots",
+            "/joint" + selected,
+            "/joint.js",
+            "/joint.css",
             "/matchup.css",
             "/matchup.js",
             "/log",
@@ -47,13 +52,13 @@ async def verify(port, backend, trial, robot=None):
             "/isaac-sim",
             "/study.js",
             "/study.css",
-            "/stress",
+            *(["/stress" + selected] if robot == "g1" else []),
             "/stress.js",
             "/stress.css",
-            "/training",
+            *(["/training" + selected] if robot in ("g1", "t1") else []),
             "/training.css",
             "/training.js",
-            "/regress",
+            "/regress" + selected,
             "/regression.css",
             "/regression.js",
             "/replay" + selected,
@@ -97,6 +102,17 @@ async def verify(port, backend, trial, robot=None):
             new_state = await read_frame(ws, "t", round(state["t"] + 0.02, 4))
             assert new_state["paused"]
             # 核对独立分析不会修改已暂停的交互会话。
+            async with client.get(url + "/api/joint" + selected) as response:
+                result = await response.json()
+                assert result["robot"] == robot and result["joint"] == "left_hip_pitch_joint"
+                assert len(result["frames"]) == 201 and result["frames"][50]["t"] == 1
+            for path in (
+                "/api/joint" + selected + "&joint=../unknown",
+                "/api/joint" + selected + "&degrees=nan",
+                "/matchup" + selected + f"&left={robot}&right={robot}",
+            ):
+                async with client.get(url + path) as response:
+                    assert response.status == 400
             async with client.get(url + "/study" + selected) as response:
                 assert response.status == 200
                 html = await response.text()
@@ -133,7 +149,7 @@ async def verify(port, backend, trial, robot=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--robot", choices=("g1", "t1"), help="默认测试该服务的初始机型")
+    parser.add_argument("--robot", choices=("g1", "t1", "n1"), help="默认测试该服务的初始机型")
     parser.add_argument("--port", type=int, default=8929)
     parser.add_argument("--backend", choices=("mujoco", "physx", "newton"), default="mujoco")
     parser.add_argument(

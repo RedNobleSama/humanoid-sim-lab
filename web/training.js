@@ -9,7 +9,7 @@
   $("report").hidden = false;
   const { training: t, walks, scores, results } = report;
   const stages = ["expert", "first", "student"];
-  const labels = ["宇树专家", "第 1 轮", "第 " + t.epochs + " 轮"];
+  const labels = ["官方策略", "第 1 轮", "第 " + t.epochs + " 轮"];
   const colors = ["#4366ae", "#ba5e22", "#06745d"];
   const fmt = (v, n = 3) => Number(v).toFixed(n);
   const count = (v) => Number(v).toLocaleString("zh-CN");
@@ -22,9 +22,20 @@
     count(t.validation) +
     " 帧独立评估。";
   $("intro").textContent = intro;
-  $("revision").textContent = "G1 · 29 轴　/　行为克隆　/　种子 " + t.seed + "　/　" + t.id;
+  $("revision").textContent =
+    report.label +
+    " · " +
+    report.axes +
+    " 轴　/　行为克隆　/　种子 " +
+    t.seed +
+    "　/　" +
+    t.id;
   $("decision").textContent =
-    "跨仿真测试　" + results.filter((r) => r.passed).length + " / " + results.length + " 组通过";
+    "跨仿真测试　" +
+    results.filter((r) => r.passed).length +
+    " / " +
+    results.length +
+    " 组通过";
   $("parity").textContent =
     "PyTorch 与 ONNX 的最大动作差为 " +
     Number(t.export.student.max_abs).toExponential(2) +
@@ -80,10 +91,15 @@
     for (let i = 0; i <= 4; i++) {
       const v = lower + ((upper - lower) * i) / 4;
       rule(l, y(v), right, y(v));
-      ctx.fillText(fmt(v, id === "loss" ? 3 : upper > 15 ? 1 : 2), l - 7, y(v) + 4);
+      ctx.fillText(
+        fmt(v, id === "loss" ? 3 : upper > 15 ? 1 : 2),
+        l - 7,
+        y(v) + 4,
+      );
     }
     ctx.textAlign = "center";
-    const step = id === "plot" ? (w < 360 ? 100 : 50) : Math.max(1, Math.ceil(bound / 4));
+    const step =
+      id === "plot" ? (w < 360 ? 100 : 50) : Math.max(1, Math.ceil(bound / 4));
     for (let i = 0; i <= bound; i += step) {
       rule(x(i), top, x(i), bottom);
       ctx.fillText(unit(i), x(i), h - 6);
@@ -137,11 +153,17 @@
       label.prepend(elem("i", "", "dot " + key));
       box.append(
         label,
-        elem("small", fall === null ? "6 秒内未跌倒" : fmt(fall, 2) + " s 首次跌倒"),
+        elem(
+          "small",
+          fall === null ? "6 秒内未跌倒" : fmt(fall, 2) + " s 首次跌倒",
+        ),
       );
       row.append(
         box,
-        elem("b", fmt(data[j][i], column === 4 ? 2 : 3) + (column === 4 ? "°" : " m")),
+        elem(
+          "b",
+          fmt(data[j][i], column === 4 ? 2 : 3) + (column === 4 ? "°" : " m"),
+        ),
       );
       $("readings").append(row);
     });
@@ -157,7 +179,12 @@
     const n = Number(epoch.value);
     $("epochText").textContent = n + " 轮";
     $("details").textContent =
-      "第 " + n + " 轮　训练 " + fmt(data[0][n - 1], 5) + "　留出 " + fmt(data[1][n - 1], 5);
+      "第 " +
+      n +
+      " 轮　训练 " +
+      fmt(data[0][n - 1], 5) +
+      "　留出 " +
+      fmt(data[1][n - 1], 5);
     plot(
       "loss",
       data,
@@ -187,7 +214,8 @@
     c.onclick = (e) => {
       input.value =
         Math.round(
-          ((e.clientX - c.getBoundingClientRect().left - l) / (c.clientWidth - l - 21)) *
+          ((e.clientX - c.getBoundingClientRect().left - l) /
+            (c.clientWidth - l - 21)) *
             (Number(input.max) + offset),
         ) - offset;
       fn();

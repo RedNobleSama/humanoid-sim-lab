@@ -17,12 +17,12 @@ from .measure import pose
 from .report import write_report
 
 
-def rollout(steps, speed, reference, backend, *, turn=0.0, stop_on_fall=True):
+def rollout(steps, speed, reference, backend, *, turn=0.0, lateral=0.0, stop_on_fall=True):
     from .drive import open_drive
 
     rows = []
     with open_drive(reference, backend) as drive:
-        velocity = drive.policy.command((speed, 0.0, turn))
+        velocity = drive.policy.command((speed, lateral, turn))
         for i in range(steps):
             reference.step(velocity)
             drive.step(velocity)

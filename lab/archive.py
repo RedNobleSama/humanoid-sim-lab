@@ -63,8 +63,8 @@ def versions(task, robot=DEFAULT):
     if compare:
         locks += ["isaac/assets.lock.json", "isaac/uv.lock"]
         sources += ["isaac/compare.py", "isaac/cpu_physx.py", "isaac/measure.py", "isaac/drive.py"]
-        if spec.key == "t1":
-            sources.append("isaac/booster.py")
+        if spec.key in ("t1", "n1"):
+            sources.append("isaac/mjcf_usd.py")
         names |= {"isaaclab", "torch", "newton", "ovphysx", "warp-lang", "mujoco-warp"}
         env = ROOT / ".local/isaac-venv"
     else:

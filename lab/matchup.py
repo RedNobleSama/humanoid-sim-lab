@@ -5,7 +5,7 @@ import csv
 import math
 from pathlib import Path
 
-from robots import DEFAULT, get_robot
+from robots import DEFAULT, ROBOTS, get_robot
 
 from . import geometry, replay
 from .trace import CONTACT_N, DT
@@ -99,7 +99,19 @@ def save_csv(path, results):
                     )
 
 
-def page(results, *, offline=False, origin=DEFAULT):
+def choose_pair(choices, origin, left=None, right=None):
+    """保留默认 G1 + T1 顺序。从第三款机型进入时与已安装的首款机型对照。"""
+    if len(choices) < 2:
+        raise ValueError("请先安装至少两款机型，再用 ./sim start 打开双机对照。")
+    if left is None and right is None:
+        first = next(iter(choices))
+        return first, (origin if origin != first else next(key for key in choices if key != first))
+    if left not in choices or right not in choices or left == right:
+        raise ValueError("请选择两个不同且已安装的机型")
+    return left, right
+
+
+def page(results, *, offline=False, origin=DEFAULT, choices=None):
     html = (PUBLIC / "matchup.html").read_text()
     if offline:
         models = {r["robot"]: geometry.meshes(r["robot"]) for r in results[0]["records"]}
@@ -112,11 +124,29 @@ def page(results, *, offline=False, origin=DEFAULT):
     else:
         models = None
         html = html.replace('href="/"', f'href="/?robot={get_robot(origin).key}"')
-    return html.replace("__MATCHUP__", replay.encode({"runs": results, "models": models}))
+    return html.replace(
+        "__MATCHUP__",
+        replay.encode(
+            {
+                "runs": results,
+                "models": models,
+                "choices": None if offline else choices,
+                "origin": None if offline else get_robot(origin).key,
+            }
+        ),
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, prog="./sim matchup")
+    parser.add_argument(
+        "--robots",
+        "--pair",
+        nargs=2,
+        choices=tuple(ROBOTS),
+        default=PAIR,
+        help="按左右顺序选两款机型，默认 g1 t1",
+    )
     parser.add_argument(
         "--speed", type=float, help="只测一档前向指令，默认对照 0.30、0.50、0.80 m/s"
     )
@@ -127,7 +157,7 @@ def main():
     if len(set(paths)) != len(paths) or any(path.exists() for path in paths):
         parser.error("请选择不同的、尚未使用的输出文件名")
     try:
-        results = collect([args.speed] if args.speed is not None else SPEEDS)
+        results = collect([args.speed] if args.speed is not None else SPEEDS, pair=args.robots)
         print("6 秒对照      指令 m/s   参考 X m   实测 X m   实测 Y m   首次跌倒")
         for run in results:
             for record in run["records"]:

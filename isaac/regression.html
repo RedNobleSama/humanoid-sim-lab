@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>G1 · 跨仿真回归</title>
+  <title>__BRAND__ · 跨仿真回归</title>
   <link rel="stylesheet" href="/study.css" />
   <link rel="stylesheet" href="/regression.css" />
 </head>
 <body>
-  <header><div><b>G1 运动实验室 <span> / 跨仿真回归</span></b><a href="/">返回实验台</a></div></header>
+  <header><div><b>__BRAND__ 运动实验室 <span> / 跨仿真回归</span></b><a href="/">返回实验台</a></div></header>
   <main>
     <div class="headline"><h1>同一份策略，换个物理后端</h1><strong id="overall"></strong></div>
-    <p id="intro">每项从相同初始配置开始，独立闭环运行 6 秒。选择一组结果，检查位置、航向和骨盆高度。</p>
+    <p id="intro">每项从相同初始配置开始，独立闭环运行 6 秒。选择一组结果，检查位置、航向和基座高度。</p>
     <div id="empty" hidden><h2>还没有本地回归结果</h2>
-      <p>运行 <code>./sim regress --backend both</code>，完成后刷新本页。首次使用需要先执行 <code>./sim setup-lab</code>。本页只读取本机数据。</p>
+      <p>运行 <code>./sim regress --robot __KEY__ --backend both</code>，完成后刷新本页。首次使用需要先执行 <code>./sim setup-lab</code>。本页只读取本机数据。</p>
     </div>
     <div id="report" hidden>
       <div class="layout">
@@ -33,7 +33,7 @@
               <option value="x">世界 X · m</option>
               <option value="y">世界 Y · m</option>
               <option value="yaw">机身航向 · °</option>
-              <option value="z">骨盆高度 · m</option>
+              <option value="z">基座高度 · m</option>
               <option value="gap">平面差 · m</option>
             </select>
             <div class="legend"><span id="first">MuJoCo</span><span id="second"></span></div>
@@ -45,9 +45,10 @@
             <output for="tick" id="time"></output>
           </div>
           <div class="jump">
-            <button id="one">第 1 秒</button><button id="three">第 3 秒</button>
+            <button id="failure" hidden>首次异常</button><button id="fall" hidden>首次跌倒</button><button id="one">第 1 秒</button><button id="three">第 3 秒</button>
             <button id="max">最大平面差</button><button id="end">末帧</button>
           </div>
+          <p class="note" id="sample"></p>
           <div class="values">
             <div>X 轴差 <strong id="dx"></strong></div>
             <div>Y 轴差 <strong id="dy"></strong></div>
@@ -66,9 +67,9 @@
         <ul id="issues" hidden></ul>
       </section>
       <details><summary>怎样理解判据与误差</summary>
-        <p>两套环境各自计算物理反馈，使用同一份 29 轴预训练 ONNX、关节映射、增益与扭矩限幅。G1 的 MJCF 与 USD 资产、接触几何和求解器不同。Newton 使用 MJWarp，与 MuJoCo 有技术渊源。独立 PhysX 采用另一套物理引擎。</p>
+        <p>两套环境各自计算物理反馈，使用同一款 __AXES__ 轴机型、同一份策略、关节映射、增益和力矩限幅。MJCF 与 USD 转换、接触几何和求解器可能带来差异。Newton 使用 MJWarp，与 MuJoCo 有技术渊源。独立 PhysX 采用另一套物理引擎。</p>
         <p>XY 图上两个方向使用相同的比例。圆形与方形标记表示当前采样，短线指示机身朝向。点图中靠近轨迹的位置可选择最近的采样，原地站立时建议用时间轴。其他图横轴为秒。下方表格固定为整次实验的结果。</p>
-        <p>航向表示绕世界 Z 轴的角度，左转为正，差值取最短角距离。平面差为两个骨盆位置在地面的直线距离。每 20 ms 检查一次，骨盆低于 0.48 m 或机身向上轴的竖直分量小于 0.5 时记录首次跌倒。未触发表示在 6 秒内未检测到。</p>
+        <p>航向表示绕世界 Z 轴的角度，左转为正，差值取最短角距离。平面差为两个基座位置在地面的直线距离。每 20 ms 检查一次，基座低于 __THRESHOLD__ m 或机身向上轴的竖直分量小于 0.5 时记录首次跌倒。未触发表示在 6 秒内未检测到。</p>
         <p>通过范围只用于检查本项目的版本变化，无法证明真机适用性。执行 <code>./sim regress --verify 结果目录</code> 可用当前规则重新核对本地原始 CSV 和报告。</p>
       </details>
     </div>

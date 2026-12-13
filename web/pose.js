@@ -1,6 +1,26 @@
 "use strict";
 
 // MuJoCo 提供每个刚体的 xyz 与 wxyz。这里仅投影和着色，从不积分或预测缺失状态。
+function jointLabel(name) {
+  const parts = name.replace(/_joint$/, "").split("_");
+  const words = {
+    aahead: "头部",
+    left: "左",
+    right: "右",
+    hip: "髋",
+    knee: "膝",
+    ankle: "踝",
+    waist: "腰",
+    shoulder: "肩",
+    elbow: "肘",
+    wrist: "腕",
+    pitch: "俯仰",
+    roll: "横滚",
+    yaw: "偏航",
+  };
+  return parts.map((p) => words[p] || p).join("");
+}
+
 const HumanoidPose = (() => {
   const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -90,7 +110,7 @@ const HumanoidPose = (() => {
     }
     const parts = model.parts.map((part) => ({
       id: part.body,
-      dark: part.dark,
+      dark: part.shade ?? (part.dark ? 1 : 0),
       v: buffer(gl.ARRAY_BUFFER, part.vertices),
       f: buffer(gl.ELEMENT_ARRAY_BUFFER, part.triangles),
     }));
@@ -105,7 +125,7 @@ const HumanoidPose = (() => {
         const body = bodies[id];
         gl.uniform3fv(u.shift, body.subarray(0, 3));
         gl.uniform4fv(u.rotation, body.subarray(3));
-        gl.uniform1f(u.dark, dark ? 1 : 0);
+        gl.uniform1f(u.dark, dark);
         gl.uniform1f(u.focus, focus === id ? 1 : 0);
         gl.bindBuffer(gl.ARRAY_BUFFER, v.b);
         gl.vertexAttribPointer(vert, 3, gl.SHORT, true, 12, 0);
@@ -157,7 +177,11 @@ const HumanoidPose = (() => {
       Math.sin(e),
     ];
     const [x, y, z] = bodies[0];
-    const origin = [x, y, clamp(0.72 * z + 0.09, 0.18, 0.69)];
+    const origin = [
+      x,
+      y,
+      layout.fixedBase ? z - 0.03 : clamp(0.72 * z + 0.09, 0.18, 0.69),
+    ];
     const fallen = z < layout.fallHeight;
     const px = Math.min(h / 1.62, w / (fallen ? 1.95 : 1.25)) * zoom;
     function project(p) {
@@ -356,6 +380,7 @@ const HumanoidPose = (() => {
     const angles = {
       angle: [-54, 15],
       side: [-90, 9],
+      left: [78, 8],
       front: [0, 9],
       above: [-90, 78],
     };

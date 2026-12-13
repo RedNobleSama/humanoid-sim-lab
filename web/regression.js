@@ -8,7 +8,8 @@
   }
   $("report").hidden = false;
   const { results, trials } = report;
-  $("intro").textContent = "策略为" + report.policy + "。" + $("intro").textContent;
+  $("intro").textContent =
+    "策略为" + report.policy + "。" + $("intro").textContent;
   const labels = { physx: "PhysX", newton: "Newton / MJWarp" };
   const colors = ["#bb641d", "#08735a"];
   const fmt = (v, n = 3) => (Math.abs(v) < 0.5 * 10 ** -n ? 0 : v).toFixed(n);
@@ -25,16 +26,41 @@
   $("overall").classList.toggle("bad", count !== results.length);
   readout(
     "revision",
-    "G1  ·  29 轴  /  物理 500 Hz  /  控制 50 Hz  /  " + report.created + "  /  " + report.revision,
+    report.label +
+      "  ·  " +
+      report.axes +
+      " 轴  /  物理 500 Hz  /  控制 50 Hz  /  " +
+      report.created +
+      "  /  " +
+      report.revision,
   );
 
   function select(d) {
     row = d;
     points = trials[d.backend][d.key];
-    for (const [r, b] of buttons) b.setAttribute("aria-pressed", String(r === d));
+    for (const [r, b] of buttons)
+      b.setAttribute("aria-pressed", String(r === d));
     const name = labels[d.backend];
     readout("caseName", d.case.name + "  ·  " + name);
-    readout("cmd", "前进 " + fmt(d.case.speed, 2) + " m/s　转向 " + fmt(d.case.turn, 2) + " rad/s");
+    readout(
+      "cmd",
+      "前进 " +
+        fmt(d.case.speed, 2) +
+        " · 左移 " +
+        fmt(d.case.lateral || 0, 2) +
+        " m/s · 转向 " +
+        fmt(d.case.turn, 2) +
+        " rad/s",
+    );
+    for (const id of ["failure", "fall"]) {
+      $(id).hidden = d[id] == null;
+      $(id).onclick = () => {
+        $("metric").value =
+          id === "fall" || d[id] < points.length - 1 ? "z" : "xy";
+        seek(d[id]);
+      };
+    }
+    slider.value = d.failure ?? points.length - 1;
     readout("headline", d.case.name + "的整段判定");
     readout("decision", d.passed ? "通过" : "待检查");
     $("decision").classList.toggle("bad", !d.passed);
@@ -173,9 +199,11 @@
     function ticks(min, max, num) {
       const target = (max - min) / num;
       const power = 10 ** Math.floor(Math.log10(target));
-      const step = power * ([1, 2, 2.5, 5, 10].find((n) => n * power >= target) || 10);
+      const step =
+        power * ([1, 2, 2.5, 5, 10].find((n) => n * power >= target) || 10);
       const values = [];
-      for (let n = Math.ceil(min / step); n * step <= max + 1e-10; n++) values.push(n * step);
+      for (let n = Math.ceil(min / step); n * step <= max + 1e-10; n++)
+        values.push(n * step);
       return values;
     }
     c.font = "11px system-ui";
@@ -191,7 +219,11 @@
       c.fillText(Number(fmt(v, 4)) + (xy ? "" : " s"), X(v), h - 9);
     }
     c.textAlign = "right";
-    for (const v of ticks(midY - hh / (2 * sy), midY + hh / (2 * sy), hh / 30)) {
+    for (const v of ticks(
+      midY - hh / (2 * sy),
+      midY + hh / (2 * sy),
+      hh / 30,
+    )) {
       line(left, Y(v), left + ww, Y(v), v === 0 ? "#b9cdc5" : "#e6eeeb");
       c.fillStyle = "#546a66";
       c.fillText(Number(fmt(v, 4)).toString(), left - 7, Y(v) + 3);
@@ -236,7 +268,11 @@
       c.stroke();
     });
     pick = (x, y) => {
-      if (!xy) return Math.max(0, Math.min(299, Math.round(((x - left) / ww) * 300) - 1));
+      if (!xy)
+        return Math.max(
+          0,
+          Math.min(299, Math.round(((x - left) / ww) * 300) - 1),
+        );
       let best = Infinity,
         n = 0;
       for (const curve of coords)
@@ -250,6 +286,24 @@
       return n;
     };
     readout("time", fmt(r[0], 2) + " s");
+    readout(
+      "sample",
+      "trace.csv 第 " +
+        (row.csv_start + i) +
+        " 行 · 第 " +
+        (i + 1) +
+        " 帧　|　基座高度 " +
+        fmt(r[3]) +
+        " / " +
+        fmt(r[8]) +
+        " m　·　向上分量 " +
+        fmt(r[5]) +
+        " / " +
+        fmt(r[10]) +
+        "（MuJoCo / " +
+        labels[row.backend] +
+        "）",
+    );
     slider.setAttribute("aria-valuetext", fmt(r[0], 2) + " 秒");
     for (const [id, value] of [
       ["dx", Math.abs(r[1] - r[6])],
@@ -281,7 +335,8 @@
   $("metric").onchange = draw;
   $("one").onclick = () => seek(49);
   $("three").onclick = () => seek(149);
-  $("max").onclick = () => seek(points.reduce((a, p, i) => (dist(p) > dist(points[a]) ? i : a), 0));
+  $("max").onclick = () =>
+    seek(points.reduce((a, p, i) => (dist(p) > dist(points[a]) ? i : a), 0));
   $("end").onclick = () => seek(299);
   select(results.find((r) => !r.passed) || biggest);
   new ResizeObserver(draw).observe(chart);

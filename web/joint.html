@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>关节实验 · 人形机器人实验室</title>
+  <link rel="stylesheet" href="/matchup.css">
+  <link rel="stylesheet" href="/joint.css">
+</head>
+<body>
+  <header><div><b>人形机器人实验室</b><a id="back" href="/">返回实验台</a></div></header>
+  <main>
+    <div class="intro">
+      <div><h1>关节跟踪实验</h1><p>固定基座 · 关闭重力与碰撞 · MuJoCo 每 2 毫秒计算一次力矩</p></div>
+      <button id="download" hidden>导出关节 CSV ↓</button>
+    </div>
+    <p id="loading" role="status">正在准备模型和 4 秒的关节实验…</p>
+    <noscript>请启用 JavaScript 查看关节实验。</noscript>
+    <div id="lab" hidden>
+      <form id="settings">
+        <label>选择关节 <select id="joint"></select></label>
+        <label>目标增量 (°) <input id="delta" type="number" step="any" required></label>
+        <label>Kp 倍率 <input id="gain" type="number" min="0.5" max="1.5" step="any" required></label>
+        <button id="compute">重新仿真</button>
+        <small id="range"></small>
+      </form>
+      <div id="workspace">
+        <article class="scene">
+          <div class="heading"><h2 id="machine"></h2><span id="jointId"></span></div>
+          <div class="viewport" id="viewport">
+            <canvas id="floor" aria-hidden="true"></canvas>
+            <canvas id="mesh" aria-hidden="true"></canvas>
+            <canvas id="overlay" data-field="overlay" role="img" aria-label="拖动旋转姿态，滚轮缩放"></canvas>
+            <span id="viewLabel" data-field="viewLabel"></span>
+            <select id="view" aria-label="相机视角">
+              <option value="left">左侧</option><option value="side">右侧</option>
+              <option value="angle">斜前方</option><option value="front">正面</option>
+              <option value="above">俯视</option><option value="custom" hidden>自由视角</option>
+            </select>
+            <span id="hint" data-field="hint"></span><button id="reset">复位视角</button>
+          </div>
+          <div class="values">
+            <div>目标角<strong id="target"></strong></div>
+            <div>实测角<strong id="actual"></strong></div>
+            <div>目标 − 实测<strong id="error"></strong></div>
+          </div>
+        </article>
+        <article class="plot">
+          <div class="title"><h2 id="selected"></h2><code id="name"></code></div>
+          <div id="info"></div>
+          <div class="figure"><h2>角度 <small>°</small></h2><div id="legend"><span>目标</span><span>实测</span></div></div>
+          <canvas id="angle" role="img" aria-label="目标与实测角度随时间变化的曲线，点按可定位时间"></canvas>
+          <div class="figure"><h2>驱动力矩 <small>N·m</small></h2><span id="effort"></span></div>
+          <canvas id="torque" role="img" aria-label="实测力矩随时间变化的曲线，点按可定位时间"></canvas>
+        </article>
+      </div>
+      <section class="timeline" aria-label="逐帧回放">
+        <div class="transport">
+          <button id="play">播放</button>
+          <output id="time" for="frame"></output>
+          <input id="frame" type="range" min="0" step="1" aria-label="关节实验时间轴">
+          <div class="jump">
+            <button id="start">复位</button>
+            <button id="previous" aria-label="上一帧">−1 帧</button>
+            <button id="next" aria-label="下一帧">+1 帧</button>
+            <button id="middle">保持段</button>
+            <select id="rate" aria-label="播放倍率">
+              <option value="0.25">0.25×</option><option value="0.5" selected>0.5×</option><option value="1">1×</option>
+            </select>
+          </div>
+        </div>
+        <p id="reading"></p>
+      </section>
+      <details>
+        <summary>如何读图、复现实验和查看模型许可</summary>
+        <p>先看第 1 秒，观察实测角度落后目标多少。再点「保持段」，看关节是否追上目标。试着将 Kp 倍率从 1 改为 0.6，比较相同时间的误差与驱动力矩。</p>
+        <p>所有关节从各自的部署姿态开始。前 0.5 秒保持静止，随后用 1 秒平滑转动，保持 1 秒，再用 1 秒回到初始目标，最后等待 0.5 秒。实测角度在结束时仍可能有误差。</p>
+        <p>电机按 Kp ×（目标角 − 实测角）− Kd × 角速度控制，计算时角度用弧度。只有选中关节改变目标或增益，其他关节仍受力并保持各自的目标。力矩展示采样时刻模型限幅后的值。</p>
+        <p>正方向遵循关节局部轴的右手定则。电机与行走策略动作都从 0 开始编号。此处只复用姿态和增益，未运行行走网络。为隔离关节响应，在内存中固定基座并关闭重力和碰撞，未修改原始模型。读数不能用于判断站立稳定性。</p>
+        <pre id="command"></pre>
+        <pre id="license"></pre>
+      </details>
+    </div>
+  </main>
+  <script type="application/json" id="experiment">__JOINT__</script>
+  <script src="/pose.js"></script>
+  <script src="/joint.js"></script>
+</body>
+</html>

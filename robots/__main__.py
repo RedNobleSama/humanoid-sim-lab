@@ -17,7 +17,9 @@ def main():
         if args.robot and key != args.robot:
             continue
         status = "资源齐全" if spec.ready() else f"运行 ./sim setup --robot {key}"
-        print(f"{key:4} {spec.label} · {spec.axes} 轴 / {spec.actions} 个策略动作 · {status}")
+        print(
+            f"{key:4} {spec.label} · {spec.axes} 轴 / {spec.observations} 维观测 / {spec.actions} 个策略动作 · {status}"
+        )
         print(f"     {', '.join(spec.backends)} · ./sim start --robot {key} · 端口 {spec.port}")
 
 

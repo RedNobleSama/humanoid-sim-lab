@@ -8,6 +8,8 @@ from urllib.parse import urljoin
 
 from markdown_it import MarkdownIt
 
+from robots import DEFAULT, get_robot
+
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "web"
 REPO = "https://github.com/RedNobleSama/humanoid-sim-lab/blob/main/"
@@ -109,16 +111,20 @@ def render(slug, offline=False):
     return f'<article id="{slug}">{html}</article>'
 
 
-def page(slug="plan", *, offline=False):
+def page(slug="plan", *, offline=False, robot=None):
     title = "项目手册" if offline else PAGES[slug][0]
     links = []
     if not offline:
-        links.append('<a href="/">实验台</a>')
+        spec = get_robot(robot or DEFAULT)
+        links.append(f'<a href="/">{spec.key.upper()} 实验台</a>')
+        links.append('<a href="/joint">关节实验</a>')
         links.append('<a href="/study">实验分析</a>')
         links.append('<a href="/replay">轨迹回放</a>')
-        links.append('<a href="/regress">G1 跨仿真</a>')
-        links.append('<a href="/training">G1 训练</a>')
-        links.append('<a href="/stress">G1 扰动</a>')
+        links.append('<a href="/regress">跨仿真</a>')
+        if spec.student:
+            links.append('<a href="/training">步态训练</a>')
+        if spec.key == DEFAULT:
+            links.append('<a href="/stress">扰动实验</a>')
     for name, (label, _) in PAGES.items():
         current = ' aria-current="page"' if not offline and slug == name else ""
         links.append(f'<a href="{"#" if offline else "/"}{name}"{current}>{label}</a>')
@@ -129,11 +135,16 @@ def page(slug="plan", *, offline=False):
     else:
         style = '<link rel="stylesheet" href="/guide.css">'
         script = '<script src="/guide.js"></script>'
-    return f"""<!doctype html><html lang="zh-CN">
+    html = f"""<!doctype html><html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>人形机器人 · {escape(title)}</title>{style}</head>
 <body><header><div><b>人形机器人实验室</b><nav>{"".join(links)}</nav></div></header>
 <main>{content}</main>{script}</body></html>"""
+    if not offline and robot:
+        html = re.sub(
+            r'href="(/[a-z-]*)(?=["#])', lambda m: m.group(0) + "?robot=" + spec.key, html
+        )
+    return html
 
 
 def main():

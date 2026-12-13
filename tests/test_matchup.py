@@ -10,12 +10,12 @@ from isaac.report import write_report
 from lab import matchup, replay
 from lab.robot import Robot
 from lab.web import Session
-from robots import G1, T1
+from robots import G1, N1, T1
 from scripts.assets import resources
 
 
 def test_assets_are_pinned_and_only_share_the_download_mechanism(tmp_path):
-    for spec, count in [(G1, 42), (T1, 29)]:
+    for spec, count in [(G1, 42), (T1, 29), (N1, 33)]:
         manifest = json.loads(spec.manifest.read_text())
         items = list(resources(False, spec.key))
         assert len(items) == len(manifest["files"]) == count
@@ -43,8 +43,8 @@ def test_pair_has_separate_controls_and_recordings():
     b.advance()
     assert before == a.values() and b.robot.ticks == 1
     assert len(a.trace) == 51 and len(b.trace) == 2
-    with pytest.raises(ValueError, match="G1"):
-        replay.for_web("student", "t1")
+    with pytest.raises(ValueError, match="学生"):
+        replay.for_web("student", "n1")
 
 
 def test_matchup_matches_time_axes_and_identity(tmp_path):
@@ -92,3 +92,26 @@ def test_t1_report_never_identifies_as_g1(tmp_path):
     html = path.read_text()
     assert "加速进化 T1" in html and "23 轴" in html
     assert not any(text in html for text in ("G1", "29 轴", "ONNX", "__MODEL__"))
+
+
+@pytest.mark.parametrize("pair", [("g1", "n1"), ("t1", "n1"), ("n1", "t1")])
+def test_pairs_of_three_machines(pair):
+    runs = matchup.collect([0.5], pair)
+    records = runs[0]["records"]
+    assert [r["robot"] for r in records] == list(pair)
+    for r in records:
+        assert r["fall"] is None and r["frames"][-1]["t"] == 6
+        assert r["frames"][-1]["x"] == pytest.approx(
+            {"g1": 2.761, "t1": 2.316, "n1": 2.933}[r["robot"]], abs=0.01
+        )
+    assert matchup.choose_pair(["g1", "t1", "n1"], "t1", *pair) == pair
+
+
+def test_pair_choice_respects_which_assets_are_installed():
+    assert matchup.choose_pair(["t1", "n1"], "n1") == ("t1", "n1")
+    assert matchup.choose_pair(["g1", "t1", "n1"], "n1") == ("g1", "n1")
+    with pytest.raises(ValueError):
+        matchup.choose_pair(["n1"], "n1")
+    for pair in [("g1", "n1"), ("t1", None), ("t1", "t1")]:
+        with pytest.raises(ValueError):
+            matchup.choose_pair(["t1", "n1"], "n1", *pair)

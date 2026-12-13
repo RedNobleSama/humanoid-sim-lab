@@ -57,3 +57,13 @@ def test_offline_handbook_links_and_contents():
         assert "://github.com/RedNobleSama/" in rendered or 'href="/lessons"' in rendered
     with pytest.raises(KeyError):
         guide.page("../.git/config")
+
+
+def test_machine_context_survives_navigation():
+    for key in ("g1", "t1", "n1"):
+        html = guide.page("lessons", robot=key)
+        for path in ("", "lessons", "regress", "joint", "replay", "plan"):
+            assert f'href="/{path}?robot={key}"' in html
+        assert ('href="/training?robot=' in html) == (key in ("g1", "t1"))
+        assert ('href="/stress?robot=' in html) == (key == "g1")
+        assert all(f'id="lesson-{i}"' in html for i in range(1, 15))

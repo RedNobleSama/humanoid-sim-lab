@@ -46,7 +46,23 @@ function setupMachine(profile) {
   }
   $("matchup").hidden = Object.keys(profile.choices).length < 2;
   $("matchup").href = "/matchup?robot=" + id;
-  $("tutorial").href = id === "t1" ? "/lessons#lesson-11" : "/lessons";
+  $("tutorial").href =
+    "/lessons" + ({ t1: "#lesson-11", n1: "#lesson-12" }[id] || "");
+  for (const link of document.querySelectorAll(
+    'a[href^="/lessons"],a[href^="/robots"],a[href^="/log"],a[href^="/plan"],a[href^="/stress"]',
+  )) {
+    const url = new URL(link.href);
+    url.searchParams.set("robot", id);
+    link.href = url;
+  }
+  $("backendHint").closest("li").hidden = !(
+    profile.backends || ["physx"]
+  ).includes("physx");
+  $("joint").href = "/joint?robot=" + id;
+  $("regress").hidden = !(profile.regression ?? id === "g1");
+  $("training").hidden = !(profile.student ?? id === "g1");
+  $("training").href = "/training?robot=" + id;
+  $("regress").href = "/regress?robot=" + id;
   $("study").href = "/study?robot=" + id;
   $("replay").href = "/replay?robot=" + id + "#walk";
   $("stopHint").textContent = "./sim stop --robot " + profile.default;
@@ -249,7 +265,14 @@ function updateLesson() {
   const review = $("review");
   review.hidden = !done;
   if (done && (sample.backend !== "mujoco" || sample.policy === "student")) {
-    review.href = "/lessons#lesson-10";
+    review.href =
+      "/lessons?robot=" +
+      sample.robot +
+      (sample.policy === "student"
+        ? sample.robot === "t1"
+          ? "#lesson-14"
+          : "#lesson-8"
+        : "#lesson-13");
     review.textContent = "换一个后端对照 →";
   } else if (done) {
     review.href = $("study").href + (lab === 0 ? "" : "#stand");

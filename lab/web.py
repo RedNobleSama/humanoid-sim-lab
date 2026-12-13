@@ -16,7 +16,7 @@ from PIL import Image
 from isaac import regression
 from robots import ROBOTS, get_robot
 
-from . import backends, geometry, guide, matchup, replay, stresspage, study, trained
+from . import backends, geometry, guide, joint, matchup, replay, stresspage, study, trained
 from .render import Camera, PoseDisplay
 from .robot import STOP, Robot
 from .ros import TIMEOUT, Bridge
@@ -171,6 +171,9 @@ class Console:
                     "key": spec.key,
                     "default": self.default,
                     "choices": self.choices,
+                    "backends": spec.backends,
+                    "student": spec.student,
+                    "regression": spec.key in regression.PROTOCOLS,
                     "bounds": self.sim.robot.policy.bounds.tolist(),
                     "knees": spec.knees,
                     "reverse": spec.reverse,
@@ -266,7 +269,7 @@ class Console:
             await ws.close(code=1001, message=b"Simulation ended")
 
 
-async def static(request):
+async def static(request, robot="g1"):
     name = request.path[1:] or "index.html"
     if name == "favicon.ico":
         return web.Response(status=204)
@@ -280,7 +283,10 @@ async def static(request):
         return web.Response(text=html, content_type="text/html")
     if name == "training":
         try:
-            html = await asyncio.to_thread(trained.latest_page)
+            key = robot
+            if key not in ROBOTS or not ROBOTS[key].student:
+                raise web.HTTPBadRequest(text="此机型尚未接入学生策略。")
+            html = await asyncio.to_thread(trained.latest_page, key)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return web.Response(
                 status=422, text="最近的训练记录无法核对。请检查 runs/gaits 中的实验文件。"
@@ -288,7 +294,10 @@ async def static(request):
         return web.Response(text=html, content_type="text/html")
     if name == "regress":
         try:
-            html = await asyncio.to_thread(regression.latest_page)
+            key = robot
+            if key not in regression.PROTOCOLS:
+                raise web.HTTPBadRequest(text="此机型尚未建立跨仿真回归协议。")
+            html = await asyncio.to_thread(regression.latest_page, key)
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
             return web.Response(
                 status=422,
@@ -296,11 +305,15 @@ async def static(request):
             )
         return web.Response(text=html, content_type="text/html")
     if name in guide.PAGES:
-        return web.Response(text=guide.page(name), content_type="text/html")
+        return web.Response(
+            text=await asyncio.to_thread(guide.page, name, robot=robot), content_type="text/html"
+        )
     if name not in {
         "index.html",
         "style.css",
         "app.js",
+        "joint.css",
+        "joint.js",
         "matchup.css",
         "matchup.js",
         "study.css",
@@ -411,17 +424,41 @@ def make_app(session, port):
                 study_pages[key] = await asyncio.to_thread(lambda: study.page(study.collect(key)))
         return web.Response(text=study_pages[key], content_type="text/html")
 
-    matched = None
+    matched = {}
 
     async def matchup_page(request):
-        nonlocal matched
         current = selected(request)
-        if not set(matchup.PAIR).issubset(choices):
-            raise web.HTTPBadRequest(text="请先执行 ./sim setup，再用 ./sim start 打开双机对照。")
-        async with study_lock:
-            if matched is None:
-                matched = await asyncio.to_thread(matchup.collect)
-        return web.Response(text=matchup.page(matched, origin=current), content_type="text/html")
+        try:
+            pair = matchup.choose_pair(
+                choices, current, request.query.get("left"), request.query.get("right")
+            )
+            async with study_lock:
+                if pair not in matched:
+                    matched[pair] = await asyncio.to_thread(matchup.collect, pair=pair)
+            html = await asyncio.to_thread(
+                matchup.page, matched[pair], origin=current, choices=choices
+            )
+            return web.Response(text=html, content_type="text/html")
+        except ValueError as exc:
+            raise web.HTTPBadRequest(text=str(exc)) from exc
+
+    async def joint_page(request):
+        return web.Response(text=joint.page(selected(request)), content_type="text/html")
+
+    async def joint_data(request):
+        if request.headers.get("Origin") not in (None, f"http://{request.host}"):
+            raise web.HTTPForbidden()
+        robot = selected(request)
+        query = request.query
+        try:
+            delta = float(query["degrees"]) if "degrees" in query else None
+            gain = float(query.get("gain", 1))
+            name = query.get("joint", joint.DEFAULT_JOINT)
+            async with study_lock:
+                result = await asyncio.to_thread(joint.sample, robot, name, delta, gain)
+            return web.Response(text=replay.encode(result), content_type="application/json")
+        except (ValueError, OSError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
 
     replay_lock = asyncio.Lock()
 
@@ -450,6 +487,15 @@ def make_app(session, port):
             )
             return web.json_response({"error": msg}, status=400)
 
+    async def resource(request):
+        name = request.path[1:]
+        if name in guide.PAGES or name in ("training", "regress", "stress"):
+            key = selected(request)
+            if name == "stress" and key != "g1":
+                raise web.HTTPBadRequest(text="扰动实验仅支持 G1。")
+            return await static(request, key)
+        return await static(request)
+
     app = web.Application(middlewares=[local])
     app.router.add_get("/", index)
     app.router.add_get("/api/robots", profiles)
@@ -457,8 +503,10 @@ def make_app(session, port):
     app.router.add_get("/replay", replay_page)
     app.router.add_get("/study", analysis)
     app.router.add_get("/matchup", matchup_page)
+    app.router.add_get("/joint", joint_page)
+    app.router.add_get("/api/joint", joint_data)
     app.router.add_get("/api/replay/{key}", playback)
-    app.router.add_get("/{name:.*}", static)
+    app.router.add_get("/{name:.*}", resource)
     app.cleanup_ctx.append(lifespan)
     app.on_shutdown.append(shutdown)
     return app
@@ -476,11 +524,11 @@ def main():
     args = parser.parse_args()
     if args.headless and not args.ros:
         parser.error("--headless 请配合 ./sim ros 使用")
+    model = trained.select(parser, args)
     default_port = get_robot(args.robot).web_port(args.backend)
     port = args.port if args.port is not None else (8930 if args.ros else default_port)
     if not 1024 <= port <= 65535:
         parser.error("端口范围为 1024 至 65535")
-    model = trained.select(parser, args)
     with (
         backends.simulation(args.backend, model, robot=args.robot) as robot,
         Bridge(robot=args.robot) if args.ros else nullcontext() as bridge,

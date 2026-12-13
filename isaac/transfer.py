@@ -11,13 +11,13 @@ from .compare import rollout
 from .measure import TICKS
 
 
-def main(directory):
+def main(directory, robot):
     model = directory / "student.onnx"
-    final = collect("physx", model)
+    final = collect("physx", model, robot=robot)
     walks = {}
     for key, path in [("expert", None), ("first", directory / "first.onnx")]:
         print(f"复测 {key} · 0.50 m/s")
-        walks[key] = rollout(TICKS, 0.5, Robot(path), "physx", stop_on_fall=False)
+        walks[key] = rollout(TICKS, 0.5, Robot(path, robot=robot), "physx", stop_on_fall=False)
     walks["student"] = final["walk"]
     for name, values in [("walk", walks), ("suite", final)]:
         with (directory / (name + ".json")).open("x") as out:
@@ -25,4 +25,4 @@ def main(directory):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), sys.argv[2])

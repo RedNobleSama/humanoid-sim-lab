@@ -24,11 +24,12 @@ DEMOS = {
 LEARNED = {"first": "学生策略 · 第 1 轮", "student": "学生策略 · 最终步态"}
 
 
-def from_training(key):
-    root = trained.folder("latest")
-    path = trained.checked(root, key + ".csv")
+def from_training(key, robot=DEFAULT):
+    get_robot(robot).validate(student=True)
+    root = trained.folder("latest", robot)
+    path = trained.checked(root, key + ".csv", robot)
     with path.open(newline="", encoding="utf-8-sig") as f:
-        return parse(f, geometry.joint_names()), LEARNED[key] + " · " + root.name
+        return parse(f, geometry.joint_names(robot), robot=robot), LEARNED[key] + " · " + root.name
 
 
 def from_stress(key):
@@ -68,7 +69,7 @@ def catalog(robot=None):
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
             label = "无法读取清单"
         result.append({"key": key, "label": label})
-    if robot in (None, DEFAULT) and trained.index():
+    if get_robot(robot or DEFAULT).student and trained.index(robot or DEFAULT):
         result.extend({"key": k, "label": title} for k, title in LEARNED.items())
     return result
 
@@ -161,12 +162,12 @@ def payload(data, title, *, at=None, joint=None):
 
 def for_web(key, robot=None):
     # HTTP 入口仅接受固定教学样例或校验过的本地编号，绝不将 URL 解释为文件名。
-    if robot not in (None, DEFAULT) and (key.startswith("stress-") or key in LEARNED):
-        raise ValueError("学生策略和扰动实验仅支持 G1")
+    if robot not in (None, DEFAULT) and key.startswith("stress-"):
+        raise ValueError("扰动实验仅支持 G1")
     if key.startswith("stress-"):
         data, title = from_stress(key)
     elif key in LEARNED:
-        data, title = from_training(key)
+        data, title = from_training(key, robot or DEFAULT)
     else:
         data, title = demo(key, robot or DEFAULT) if key in DEMOS else from_archive(key, robot)
     record = payload(data, title)
@@ -251,18 +252,15 @@ def main():
         if (
             args.robot
             and args.robot != DEFAULT
-            and (
-                args.source in LEARNED
-                or (args.source.startswith("stress-") and not args.source.lower().endswith(".csv"))
-            )
+            and (args.source.startswith("stress-") and not args.source.lower().endswith(".csv"))
         ):
-            parser.error("学生策略和扰动实验仅支持 G1")
+            parser.error("扰动实验仅支持 G1")
         if args.source in DEMOS:
             data, title = demo(args.source, args.robot or DEFAULT)
         elif args.source.startswith("stress-") and not args.source.lower().endswith(".csv"):
             data, title = from_stress(args.source)
         elif args.source in LEARNED:
-            data, title = from_training(args.source)
+            data, title = from_training(args.source, args.robot or DEFAULT)
         elif args.source.lower().endswith(".csv"):
             path = Path(args.source)
             with path.open(newline="", encoding="utf-8-sig") as f:

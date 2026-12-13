@@ -357,3 +357,38 @@ pre {
     padding: 7px 10px;
   }
 }
+
+#compare {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin: 0 0 14px;
+  color: var(--muted);
+}
+#compare select {
+  margin-left: 4px;
+}
+#compare button {
+  color: var(--green);
+  border-color: #95c6b7;
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  #compare {
+    gap: 7px;
+  }
+  #compare label {
+    flex: 1;
+    min-width: 115px;
+  }
+  #compare select {
+    padding: 6px 4px;
+    margin: 0;
+    font-size: 13px;
+  }
+  #compare button {
+    padding: 6px 7px;
+    font-size: 13px;
+  }
+}

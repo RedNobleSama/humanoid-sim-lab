@@ -14,11 +14,11 @@ from isaaclab.sim import SimulationCfg, build_simulation_context, create_prim
 from isaaclab.utils import instantiate, replace
 from isaaclab_assets.robots.unitree import G1_29DOF_CFG
 
-from robots import G1, T1
+from robots import G1, N1, T1
 
 
 def effort_bounds(model):
-    """G1 在 ctrlrange 限幅，T1 在 forcerange 限幅。仅用于已核验的直驱电机。"""
+    """G1 和 N1 在 ctrlrange 限幅，T1 在 forcerange 限幅。仅用于已核验的直驱电机。"""
     ctrl = np.where(
         model.actuator_ctrllimited[:, None], model.actuator_ctrlrange, [-np.inf, np.inf]
     )
@@ -35,10 +35,10 @@ def build_robot(sim, reference, folder):
     if reference.spec is G1:
         cfg = replace(G1_29DOF_CFG, prim_path="/World/Env_[^/]*/Robot")
         armature = 0.01
-    elif reference.spec is T1:
-        from .booster import config
+    elif reference.spec in (T1, N1):
+        from .mjcf_usd import config
 
-        cfg = config(reference, Path(folder) / "t1.usda")
+        cfg = config(reference, Path(folder) / (reference.spec.key + ".usda"))
         armature = dict(
             zip(reference.names, reference.model.dof_armature[6:].tolist(), strict=True)
         )
@@ -121,7 +121,7 @@ class LabDrive:
         self.ticks = 0
         self.cmd = np.zeros(3)
         self.previous_velocity = np.zeros(3)
-        if self.spec is T1:
+        if self.spec in (T1, N1):
             # PhysX 初始化时已推进了场景，不能把首帧的接触冲量带进复位。
             self.initial_velocity.zero_()
             self.reset()
@@ -225,7 +225,7 @@ def open_drive(reference, backend):
     )
     temp = (
         TemporaryDirectory(dir=reference.spec.assets, prefix=".physics-")
-        if reference.spec is T1
+        if reference.spec in (T1, N1)
         else nullcontext()
     )
     with temp as folder, build_simulation_context(sim_cfg=cfg, add_ground_plane=True) as sim:

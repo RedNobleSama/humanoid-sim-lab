@@ -136,7 +136,7 @@ def parse(stream, names=None, *, robot=None):
     reader = csv.reader(stream, strict=True)
     try:
         header = next(reader, None)
-        # 先筛选长度，再严格核对名称与顺序。处理 T1 的文件时无需预装 G1，反之亦然。
+        # T1 和 N1 同为 23 轴。逐项核对名称与顺序，并允许其他机型安装不完整。
         from .geometry import joint_names
 
         candidates = []
@@ -148,7 +148,12 @@ def parse(stream, names=None, *, robot=None):
                 continue
             if not (spec.assets / spec.scene).is_file():
                 continue
-            expected = joint_names(key)
+            try:
+                expected = joint_names(key)
+            except (OSError, ValueError):
+                if robot is not None:
+                    raise
+                continue
             if names is not None and list(names) != expected:
                 continue
             for version in (1, VERSION, LAB_VERSION):

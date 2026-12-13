@@ -30,7 +30,7 @@ def joint_names(robot=DEFAULT):
 
 
 def layout(robot=DEFAULT):
-    """T1 的头部还带有固定相机刚体。渲染索引不能用关节序号加一推断。"""
+    """部分机型含有固定的相机或 IMU 刚体。渲染索引不能用关节序号加一推断。"""
     spec, m = get_robot(robot), model(robot)
     return {
         "parents": (m.body_parentid[1:] - 1).tolist(),
@@ -67,7 +67,8 @@ def meshes(robot=DEFAULT):
     parts = []
     if not np.array_equal(m.mesh_face, m.mesh_facenormal):
         raise ValueError("模型的法线与顶点索引不一致")
-    for geom in np.flatnonzero(m.geom_group == 1):
+    spec = get_robot(robot)
+    for geom in np.flatnonzero(m.geom_group == spec.visual_group):
         mesh = m.geom_dataid[geom]
         first, count = m.mesh_vertadr[mesh], m.mesh_vertnum[mesh]
         tri, size = m.mesh_faceadr[mesh], m.mesh_facenum[mesh]
@@ -85,6 +86,9 @@ def meshes(robot=DEFAULT):
             {
                 "body": int(m.geom_bodyid[geom] - 1),
                 "dark": bool(m.geom_rgba[geom, 0] < 0.4),
+                "shade": float(np.interp(m.geom_rgba[geom, 0], spec.mesh_tones, [1, 0]))
+                if spec.mesh_tones
+                else None,
                 "vertices": binary(packed),
                 "triangles": binary(triangles.astype("<u2")),
             }
@@ -92,5 +96,6 @@ def meshes(robot=DEFAULT):
     return {
         "robot": robot,
         "parts": parts,
-        "license": (get_robot(robot).assets / "LICENSE-model").read_text(),
+        "license": (spec.model_source + "\n" if spec.model_source else "")
+        + (spec.assets / "LICENSE-model").read_text(),
     }

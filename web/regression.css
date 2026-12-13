@@ -263,3 +263,17 @@ tbody tr:last-child td {
     padding: 6px 9px;
   }
 }
+
+#sample {
+  margin: 11px 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#failure,
+#fall {
+  color: #8d431a;
+  border-color: #dbb496;
+}
+.jump {
+  flex-wrap: wrap;
+}
