@@ -76,6 +76,19 @@ def is_fallen(height, up, threshold=0.48):
     return height < threshold or up < 0.5
 
 
+def first_violation(rows, height, passed, columns=(3,)):
+    """返回第一个不合格的帧下标。只有终点位置或航向不合格时，定位到末帧。"""
+    lo, hi = height
+    return next(
+        (
+            i
+            for i, row in enumerate(rows)
+            if any(not lo <= row[z] <= hi or row[z + 2] < 0.5 for z in columns)
+        ),
+        None if passed else len(rows) - 1,
+    )
+
+
 def trajectory(case, rows, col=1, engine="MuJoCo", *, robot=DEFAULT):
     """评价一条轨迹，包含世界 X、Y、Z，航向与向上轴的竖直分量。"""
     _, height = protocol(robot)

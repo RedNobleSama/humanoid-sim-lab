@@ -53,7 +53,7 @@ function setupMachine(profile) {
   )) {
     const url = new URL(link.href);
     url.searchParams.set("robot", id);
-    link.href = url;
+    link.href = url.pathname + url.search + url.hash;
   }
   $("backendHint").closest("li").hidden = !(
     profile.backends || ["physx"]
@@ -69,9 +69,7 @@ function setupMachine(profile) {
   $("backendHint").textContent =
     "./sim start --robot " + id + " --backend physx";
   $("rosHint").textContent = "./sim ros --robot " + id;
-  document
-    .querySelectorAll(".g1-only")
-    .forEach((el) => (el.hidden = id !== "g1"));
+  $("stress").hidden = $("training").hidden;
   sliders.forEach((el, i) => {
     el.min = profile.bounds[i][0];
     el.max = profile.bounds[i][1];

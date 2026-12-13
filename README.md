@@ -2,7 +2,7 @@
 
 让傅利叶 N1 的左髋转动 20°，观察实际角度怎样追上目标。也可以从宇树 G1、加速进化 T1 和 N1 中任选两台，发出同一条前进指令，看看它们在第 6 秒走了多远。还可以固定一台机器人，换物理引擎，或者用 ROS 2 的里程计反馈让它停在 2 米处。网页、策略和仿真都在本机运行，项目不连接真机。
 
-[机型手册](docs/robots.md) · [十四课教程与练习答案](docs/lessons.md) · [可修改的 Python 示例](examples/first_walk.py) · [开发计划](docs/roadmap.md) · [开发记录与复测结果](docs/development.md)
+[机型手册](docs/robots.md) · [十六课教程与练习答案](docs/lessons.md) · [可修改的 Python 示例](examples/first_walk.py) · [开发计划](docs/roadmap.md) · [开发记录与复测结果](docs/development.md)
 
 | 已接入的机型 | 启动命令 | 接入的控制器 | 默认网址 |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@
 | 加速进化 T1 | `./sim start --robot t1` | 23 轴，21 维动作，头部两轴保持零位 | [8936](http://127.0.0.1:8936/) |
 | 宇树 G1 | `./sim start --robot g1` | 29 轴，29 维动作 | [8929](http://127.0.0.1:8929/) |
 
-三款机型都支持 MuJoCo、Isaac Lab 独立 PhysX 与 Newton / MJWarp、ROS 2 Jazzy 和跨仿真回归。**G1 和 T1 可以训练自己的学生策略，扰动实验目前支持 G1。** 完整 Isaac Sim、Kit 与 RTX 相机待在[兼容设备](docs/isaac-sim.md)验证。
+三款机型都支持 MuJoCo、Isaac Lab 独立 PhysX 与 Newton / MJWarp、ROS 2 Jazzy 和跨仿真回归。三款都可以**训练自己的步态策略，对照官方策略，回放失去平衡的过程**。 完整 Isaac Sim、Kit 与 RTX 相机待在[兼容设备](docs/isaac-sim.md)验证。
 
 ## 从这里开始
 
@@ -122,6 +122,20 @@ cd humanoid-sim-lab
 ```
 
 参照[第十三课](docs/lessons.md#lesson-13)定位回归误差，再用[第十四课](docs/lessons.md#lesson-14)对照学生第一轮与最后一轮。训练仅使用本机仿真轨迹。
+
+## N1 学生策略和三机型扰动实验
+
+训练 N1 时用独立的 960 维观测、13 维动作与双臂位置保持。完成 `./sim setup-lab` 后运行以下命令。已有训练和扰动报告时，可以直接打开 [N1 训练](http://127.0.0.1:8939/training?robot=n1)、[N1 扰动](http://127.0.0.1:8939/stress?robot=n1)或 [T1 扰动](http://127.0.0.1:8936/stress?robot=t1)。
+
+```bash
+./sim imitate --robot n1 --seed 42 --epochs 100
+./sim stress --robot n1
+./sim stress --robot n1 --verify latest
+./sim stress --robot n1 --repeat latest --case act40
+./sim replay stress-act40-student --robot n1 --at 0.90 --html runs/n1-delay.html
+```
+
+[第十五课](docs/lessons.md#lesson-15)讲解训练与验证。[第十六课](docs/lessons.md#lesson-16)对照同样的 40 ms 延迟。在回放里先点「首次异常」，再点「首次跌倒」，用左右方向键每次前进或后退 20 ms。每个机型单独保存 256 条试验记录和 32 条代表轨迹，旧版 G1 的 208 条记录仍可复核。
 
 ## 训练自己的 G1 29 轴策略
 

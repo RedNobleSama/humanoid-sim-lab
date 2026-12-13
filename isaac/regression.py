@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from lab import archive, trained
 from robots import DEFAULT, add_robot, get_robot
 
-from .measure import PROTOCOLS, SECONDS, TICKS, protocol, summarize
+from .measure import PROTOCOLS, SECONDS, TICKS, first_violation, protocol, summarize
 
 BACKENDS = ("physx", "newton")
 HEADER = ["backend", "case", "time_s"] + [
@@ -106,17 +106,7 @@ def page(view, offline=False, *, robot=DEFAULT):
 
 def diagnostic(result, rows):
     """区分整段高度异常、首次跌倒和只在终点判定的误差。下标从 0 开始。"""
-    lo, hi = result["height"]
-    first = next(
-        (
-            i
-            for i, r in enumerate(rows)
-            if any(not lo <= r[z] <= hi or r[z + 2] < 0.5 for z in (3, 8))
-        ),
-        None,
-    )
-    if first is None and not result["passed"]:
-        first = len(rows) - 1
+    first = first_violation(rows, result["height"], result["passed"], (3, 8))
     times = [metric["fall_s"] for metric in result["metrics"] if metric["fall_s"] is not None]
     return {"failure": first, "fall": round(min(times) * 50) - 1 if times else None}
 

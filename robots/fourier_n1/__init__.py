@@ -6,7 +6,7 @@ from ..spec import RobotSpec
 def policy(names, model_file):
     from .policy import N1Policy
 
-    return N1Policy(names)
+    return N1Policy(names, model_file)
 
 
 N1 = RobotSpec(
@@ -33,6 +33,7 @@ N1 = RobotSpec(
     backends=("mujoco", "physx", "newton"),
     visual_group=2,
     policy=policy,
+    student=True,
     model_source="https://github.com/FFTAI/Wiki-GRx-Mujoco/tree/5c30ece8683a3fe48f903adfa5bb355f6bfb2c9c/robots/N1",
     strafe=0.3,
     approach=0.20,

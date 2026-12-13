@@ -139,9 +139,8 @@ def page(data, offline=False, *, robot=DEFAULT):
         .replace("__INPUTS__", str(spec.observations))
         .replace("__ACTIONS__", str(spec.actions))
     )
-    if spec.key != DEFAULT:
-        html = html.replace('<a href="/stress">扰动实验</a>', "")
     if offline:
+        html = html.replace('<a href="/stress">扰动实验</a>', "")
         for name in ("study", "training"):
             css = (web / (name + ".css")).read_text()
             html = html.replace(
@@ -153,6 +152,7 @@ def page(data, offline=False, *, robot=DEFAULT):
         html = html.replace('<div id="links">', '<div id="links" hidden>')
     else:
         html = html.replace('href="/"', f'href="/?robot={spec.key}"')
+        html = html.replace('href="/stress"', f'href="/stress?robot={spec.key}"')
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False).replace(
         "<", "\\u003c"
     )

@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from isaac.report import write_report
-from lab import matchup, replay
+from lab import matchup, replay, trained
 from lab.robot import Robot
 from lab.web import Session
 from robots import G1, N1, T1
@@ -30,7 +30,7 @@ def test_assets_are_pinned_and_only_share_the_download_mechanism(tmp_path):
             replace(spec, asset_dir=str(tmp_path)).check_assets()
 
 
-def test_pair_has_separate_controls_and_recordings():
+def test_pair_has_separate_controls_and_recordings(tmp_path, monkeypatch):
     a, b = [Session(Robot(robot=key)) for key in matchup.PAIR]
     a.command({"op": "trial"})
     b.command({"op": "drop"})
@@ -43,7 +43,8 @@ def test_pair_has_separate_controls_and_recordings():
     b.advance()
     assert before == a.values() and b.robot.ticks == 1
     assert len(a.trace) == 51 and len(b.trace) == 2
-    with pytest.raises(ValueError, match="学生"):
+    monkeypatch.setattr(trained, "STORE", tmp_path)
+    with pytest.raises(ValueError, match="N1 训练记录"):
         replay.for_web("student", "n1")
 
 

@@ -64,6 +64,6 @@ def test_machine_context_survives_navigation():
         html = guide.page("lessons", robot=key)
         for path in ("", "lessons", "regress", "joint", "replay", "plan"):
             assert f'href="/{path}?robot={key}"' in html
-        assert ('href="/training?robot=' in html) == (key in ("g1", "t1"))
-        assert ('href="/stress?robot=' in html) == (key == "g1")
-        assert all(f'id="lesson-{i}"' in html for i in range(1, 15))
+        assert f'href="/training?robot={key}"' in html
+        assert f'href="/stress?robot={key}"' in html
+        assert all(f'id="lesson-{i}"' in html for i in range(1, 17))

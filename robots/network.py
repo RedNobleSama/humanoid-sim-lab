@@ -54,7 +54,7 @@ class WalkNetwork:
 
 
 class StudentNetwork:
-    """独立的 ONNX 推理。T1 学生接收原始 720 维观测，归一化已随模型导出。"""
+    """独立的 ONNX 推理。学生接收对应机型的原始观测，归一化已随模型导出。"""
 
     def __init__(self, spec, path):
         import onnxruntime as ort

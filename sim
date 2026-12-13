@@ -27,7 +27,7 @@ case "$command_name" in
   ./sim lesson               从 Python 读取每秒的位移和膝关节角度
   ./sim compare --robot t1   同一份 T1 策略分别在 MuJoCo 和 PhysX 行走
   ./sim imitate --robot t1   训练学生策略并在两套引擎验证，默认 G1
-  ./sim stress               摩擦、质量和两种延迟的对照，支持 --repeat latest
+  ./sim stress --robot t1    摩擦、质量及指令、动作、观测延迟，支持 --repeat latest
   ./sim walk --policy student  用自己训练的最新策略走 6 秒
   ./sim gait --robot n1      逐帧核对训练环境和部署接口，可导出 --json
   ./sim study                对照 6 组速度与 4 组站立实验，可加 --html、--csv

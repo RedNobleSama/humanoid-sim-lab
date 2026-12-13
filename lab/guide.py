@@ -123,7 +123,6 @@ def page(slug="plan", *, offline=False, robot=None):
         links.append('<a href="/regress">跨仿真</a>')
         if spec.student:
             links.append('<a href="/training">步态训练</a>')
-        if spec.key == DEFAULT:
             links.append('<a href="/stress">扰动实验</a>')
     for name, (label, _) in PAGES.items():
         current = ' aria-current="page"' if not offline and slug == name else ""

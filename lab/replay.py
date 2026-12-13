@@ -32,18 +32,18 @@ def from_training(key, robot=DEFAULT):
         return parse(f, geometry.joint_names(robot), robot=robot), LEARNED[key] + " · " + root.name
 
 
-def from_stress(key):
+def from_stress(key, robot=DEFAULT):
     from . import stress
 
     parts = key.split("-", 3)
     if len(parts) not in (3, 4):
         raise ValueError("扰动样例名称无效")
     _, code, actor, *run = parts
-    path, seed = stress.sample(code, actor, run[0] if run else "latest")
+    path, seed = stress.sample(code, actor, run[0] if run else "latest", robot)
     name = "学生" if actor == "student" else "专家"
     with path.open(newline="", encoding="utf-8-sig") as f:
         return parse(
-            f, geometry.joint_names()
+            f, geometry.joint_names(robot), robot=robot
         ), f"{stress.CONDITIONS[code].label} · {name} · 种子 {seed}"
 
 
@@ -142,7 +142,18 @@ def first_fall(data):
     return None
 
 
-def payload(data, title, *, at=None, joint=None):
+def stress_issue(data):
+    """直接从回放帧复算首次异常，不把终点距离判据套到中途采样上。"""
+    from .disturbance import trace_score
+
+    measured = trace_score(data)
+    failure = measured["failure_s"]
+    if failure is None:
+        return {}
+    return {"failure": data.locate(failure), "failureReason": measured["failure_reason"]}
+
+
+def payload(data, title, *, at=None, joint=None, stress=False):
     spec = get_robot(data.robot)
     return {
         "robot": spec.key,
@@ -154,6 +165,7 @@ def payload(data, title, *, at=None, joint=None):
         "frames": data.frames,
         "index": data.locate(at),
         "fall": first_fall(data),
+        **(stress_issue(data) if stress else {}),
         "joint": data.names.index(joint or spec.knees[0]),
         "limit": CONTACT_N,
         "poses": geometry.poses(data.frames, spec.key) if data.version > 1 else None,
@@ -162,15 +174,13 @@ def payload(data, title, *, at=None, joint=None):
 
 def for_web(key, robot=None):
     # HTTP 入口仅接受固定教学样例或校验过的本地编号，绝不将 URL 解释为文件名。
-    if robot not in (None, DEFAULT) and key.startswith("stress-"):
-        raise ValueError("扰动实验仅支持 G1")
     if key.startswith("stress-"):
-        data, title = from_stress(key)
+        data, title = from_stress(key, robot or DEFAULT)
     elif key in LEARNED:
         data, title = from_training(key, robot or DEFAULT)
     else:
         data, title = demo(key, robot or DEFAULT) if key in DEMOS else from_archive(key, robot)
-    record = payload(data, title)
+    record = payload(data, title, stress=key.startswith("stress-"))
     if (key.startswith("stress-") or key == "first") and record["fall"] is not None:
         record["index"] = record["fall"]
     return record
@@ -249,16 +259,11 @@ def main():
     add_robot(parser, default=None)
     args = parser.parse_args()
     try:
-        if (
-            args.robot
-            and args.robot != DEFAULT
-            and (args.source.startswith("stress-") and not args.source.lower().endswith(".csv"))
-        ):
-            parser.error("扰动实验仅支持 G1")
+        stress = args.source.startswith("stress-") and not args.source.lower().endswith(".csv")
         if args.source in DEMOS:
             data, title = demo(args.source, args.robot or DEFAULT)
-        elif args.source.startswith("stress-") and not args.source.lower().endswith(".csv"):
-            data, title = from_stress(args.source)
+        elif stress:
+            data, title = from_stress(args.source, args.robot or DEFAULT)
         elif args.source in LEARNED:
             data, title = from_training(args.source, args.robot or DEFAULT)
         elif args.source.lower().endswith(".csv"):
@@ -277,7 +282,7 @@ def main():
         if args.html:
             if args.html.exists():
                 raise ValueError("输出文件已存在，请换一个文件名")
-            content = payload(data, title, at=at, joint=args.joint)
+            content = payload(data, title, at=at, joint=args.joint, stress=stress)
             html = page(content)
             args.html.parent.mkdir(exist_ok=True, parents=True)
             with args.html.open("x", encoding="utf8") as stream:

@@ -1,4 +1,4 @@
-"""用真实 MuJoCo 轨迹做行为克隆，把独立训练的 G1 或 T1 学生网络导出到 ONNX。"""
+"""用真实 MuJoCo 轨迹做行为克隆，把独立训练的学生网络导出到 ONNX。"""
 
 import argparse
 import copy
@@ -69,11 +69,36 @@ def t1_instructions(rng, trial):
     )
 
 
+def n1_instructions(rng, trial):
+    """N1 的动作直接以弧度叠加到默认姿态，噪声按该尺度采样。"""
+
+    def sample(mode):
+        if mode in (0, 7):
+            return np.zeros(3)
+        if mode in (1, 2, 3):
+            return np.array([0, rng.choice([-1, 1]) * rng.uniform(0.20, 0.30), 0])
+        if mode in (4, 5, 6):
+            turn = rng.choice([-1, 1]) * rng.uniform(0.08, 0.20)
+            return np.array([rng.uniform(0.32, 0.72), 0, turn])
+        if mode == 8:
+            return np.array([rng.uniform(-0.40, -0.12), 0, 0])
+        if mode in (9, 10):
+            return rng.uniform([-0.32, -0.25, -0.2], [0.70, 0.25, 0.2])
+        return np.array([rng.uniform(0.15, 0.82), 0, 0])
+
+    commands = np.tile(sample(trial % 16), (STEPS, 1))
+    if trial % 4 == 3:
+        commands[STEPS // 2 :] = sample(rng.integers(0, 16))
+    return {"command": commands, "jitter": rng.uniform(0, 0.020)}, rng.choice(
+        [0.0, 0.006, 0.012, 0.020, 0.032]
+    )
+
+
 def collect(seed, robot=DEFAULT):
     """按整条轨迹划分。只对实际执行的动作加噪声，监督信号始终使用同状态下的专家输出。"""
     rng = np.random.default_rng(seed)
     env = GaitEnv(horizon=STEPS, robot=robot)
-    plan = t1_instructions if robot == "t1" else instructions
+    plan = {"g1": instructions, "t1": t1_instructions, "n1": n1_instructions}[robot]
     states, labels = [], []
     lengths = []
     try:
@@ -101,7 +126,8 @@ def collect(seed, robot=DEFAULT):
 def network(robot=DEFAULT, training=None):
     from torch import nn
 
-    if robot == "t1":
+    spec = get_robot(robot)
+    if robot in ("t1", "n1"):
         # 仅用训练集估计预处理参数。初始填零的历史具有实际含义，网络需看到这些输入。
         class Standardize(nn.Module):
             def __init__(self, x):
@@ -114,11 +140,11 @@ def network(robot=DEFAULT, training=None):
 
         return nn.Sequential(
             Standardize(training),
-            nn.Linear(720, 256),
+            nn.Linear(spec.observations, 256),
             nn.ELU(),
             nn.Linear(256, 128),
             nn.ELU(),
-            nn.Linear(128, 21),
+            nn.Linear(128, spec.actions),
         )
     return nn.Sequential(
         nn.Linear(480, 256), nn.ELU(), nn.Linear(256, 128), nn.ELU(), nn.Linear(128, 29)

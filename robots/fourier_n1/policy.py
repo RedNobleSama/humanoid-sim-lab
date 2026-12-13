@@ -3,7 +3,7 @@
 import numpy as np
 
 from ..control import JointPD
-from ..network import WalkNetwork
+from ..network import StudentNetwork, WalkNetwork
 from . import N1
 
 # 每项为部署姿态（度）、Kp、Kd。踝关节顺序与 T1 不同。
@@ -38,9 +38,8 @@ ALL = CONTROLLED | both_sides(ARM)
 
 class N1Policy(JointPD):
     dt = 0.02
-    model_file = None
 
-    def __init__(self, names):
+    def __init__(self, names, model_file=None):
         if len(names) != N1.axes or set(names) != ALL.keys():
             raise ValueError("N1 关节名与 refined 部署接口不符")
         degrees, self.kp, self.kd = np.array([ALL[name] for name in names], dtype=float).T
@@ -88,7 +87,12 @@ class N1Policy(JointPD):
             )
             + 0.5
         )
-        self.network = WalkNetwork(N1, N1.observations, "policy_jit")
+        self.model_file = model_file
+        self.network = (
+            WalkNetwork(N1, N1.observations, "policy_jit")
+            if model_file is None
+            else StudentNetwork(N1, model_file)
+        )
         self.reset()
 
     def reset(self):

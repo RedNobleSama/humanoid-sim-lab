@@ -275,7 +275,7 @@ async def static(request, robot="g1"):
         return web.Response(status=204)
     if name == "stress":
         try:
-            html = await asyncio.to_thread(stresspage.latest_page)
+            html = await asyncio.to_thread(stresspage.latest_page, robot)
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             return web.Response(
                 status=422, text="扰动记录无法校验，请检查 runs/stress 中的实验目录。"
@@ -491,8 +491,8 @@ def make_app(session, port):
         name = request.path[1:]
         if name in guide.PAGES or name in ("training", "regress", "stress"):
             key = selected(request)
-            if name == "stress" and key != "g1":
-                raise web.HTTPBadRequest(text="扰动实验仅支持 G1。")
+            if name == "stress" and not ROBOTS[key].student:
+                raise web.HTTPBadRequest(text="此机型尚未接入学生策略。")
             return await static(request, key)
         return await static(request)
 

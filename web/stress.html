@@ -3,26 +3,26 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>G1 · 扰动实验</title>
+  <title>__BRAND__ · 扰动实验</title>
   <link rel="stylesheet" href="/study.css" />
   <link rel="stylesheet" href="/stress.css" />
 </head>
 <body>
-  <header><div><b>G1 运动实验室 <span> / 扰动实验</span></b><a href="/training">步态训练</a></div></header>
+  <header><div><b>__BRAND__ 运动实验室 <span> / 扰动实验</span></b><a href="/training">步态训练</a></div></header>
   <main>
     <h1>什么条件下会失去平衡？</h1>
     <p id="intro">同一条 0.50 m/s 指令，每次只改一个条件。每份策略都从相同的 8 个初始姿态出发，独立行走 6 秒。</p>
-    <section id="empty" hidden>需要本地学生策略。先执行 <code>./sim imitate</code>，再执行 <code>./sim stress</code>。完成后刷新本页。</section>
+    <section id="empty" hidden>需要本地学生策略。先执行 <code>./sim imitate --robot __KEY__</code>，再执行 <code>./sim stress --robot __KEY__</code>。完成后刷新本页。</section>
     <div id="report" hidden>
       <div class="layout"><section>
         <div class="chart-head">
-          <h2>13 个工况 · 208 次仿真</h2>
+          <h2 id="count"></h2>
           <select id="metric" aria-label="比较指标">
             <option value="passes">通过次数</option><option value="falls">跌倒次数</option>
             <option value="drift">平均侧漂 · m</option><option value="speed_error">平均速度误差 · m/s</option>
           </select>
         </div>
-        <div class="keys"><b>选择工况</b><b>宇树专家</b><b>学生策略</b></div>
+        <div class="keys"><b>选择工况</b><b>官方策略</b><b>学生策略</b></div>
         <div id="cases"></div>
       </section>
       <aside>
@@ -34,7 +34,8 @@
         <code id="command"></code>
       </aside></div>
       <details><summary>怎样判定通过？</summary>
-      <p>沿用正常前进的单条轨迹标准。6 秒时世界 X 在 2.35 至 3.20 m，Y 在 ±0.45 m，航向在 ±18°。全程骨盆高度在 0.70 至 0.90 m 且无跌倒。骨盆低于 0.48 m 或向上轴倾斜超过 60° 即记为跌倒。</p>
+      <p>沿用正常前进的单条轨迹标准。__CRITERION__</p>
+      <p>首次异常取第一次高度或倾斜越界的采样时刻。只有终点未达标时标在第 6 秒。旧版报告仅记录首次跌倒。</p>
       <p>侧漂取终点 |Y|，速度误差取 |终点 X / 6 − 0.5|，分别对 8 次取平均。跌倒后仍采样到 6 秒，因此请结合跌倒次数读这两个指标。结果仅代表本组 MuJoCo 实验。</p></details>
       <footer id="revision"></footer>
     </div>

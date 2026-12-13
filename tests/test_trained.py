@@ -95,3 +95,56 @@ def test_t1_exploration_covers_stance_strafe_forward_turn_and_reverse():
     assert samples[9, 0] < 0
     assert all(0 < p["jitter"] <= 0.02 and 0 <= noise <= 0.14 for p, noise in plan)
     assert not np.array_equal(plan[3][0]["command"][0], plan[3][0]["command"][-1])
+
+
+def test_n1_exploration_uses_command_limits_and_angular_noise():
+    from robots import N1
+
+    limits = np.array(N1.limits)
+    plan = [imitate.n1_instructions(np.random.default_rng(42 + i), i) for i in range(16)]
+    commands = np.stack([p["command"] for p, _ in plan])
+    assert commands.shape == (16, imitate.STEPS, 3)
+    assert (commands >= limits[:, 0]).all() and (commands <= limits[:, 1]).all()
+    assert not commands[0].any() and commands[8, 0, 0] < 0
+    assert abs(commands[1, 0, 1]) >= 0.2 and commands[4, 0, 2] != 0
+    assert not np.array_equal(commands[3, 124], commands[3, 125])
+    assert all(0 < p["jitter"] <= 0.02 and 0 <= noise <= 0.032 for p, noise in plan)
+
+
+def test_n1_student_identity_and_joint_targets(tmp_path, monkeypatch):
+    from lab.robot import Robot
+    from robots import N1
+    from robots.fourier_n1 import policy
+
+    monkeypatch.setattr(trained, "STORE", tmp_path)
+    name = "20261213-210000-abcde1"
+    root = tmp_path / "n1" / name
+    root.mkdir(parents=True)
+    file = root / "student.onnx"
+    file.write_bytes(b"n1")
+    meta = {"version": 2, "robot": "n1", "id": name, "sha256": {file.name: archive.digest(file)}}
+    (root / "manifest.json").write_text(json.dumps(meta))
+    assert trained.model("student", "n1") == file
+    for other in ("t1", "g1"):
+        with pytest.raises(ValueError):
+            trained.model(name, other)
+
+    def student(spec, model):
+        assert spec is N1 and model == file
+        return lambda obs: np.arange(13, dtype=np.float32) / 100
+
+    monkeypatch.setattr(policy, "StudentNetwork", student)
+    r = Robot(file, robot="n1")
+    r.step((0.5, 0, 0))
+    p = r.policy
+    assert p.model_file == file and p.observation.shape == (960,)
+    assert not p.observation[:-48].any()
+    np.testing.assert_allclose(p.target[p.ids] - p.rest[p.ids], np.arange(13) / 100)
+    held = np.setdiff1d(np.arange(N1.axes), p.ids)
+    assert len(held) == 10
+    np.testing.assert_array_equal(p.target[held], p.rest[held])
+    html = trained.page({"robot": "n1"})
+    assert "960 维" in html and "13 个动作" in html and "/stress?robot=n1" in html
+    (root / "manifest.json").write_text(json.dumps(meta | {"robot": "t1"}))
+    with pytest.raises(ValueError, match="校验"):
+        trained.model("student", "n1")

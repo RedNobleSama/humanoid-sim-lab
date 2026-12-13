@@ -104,6 +104,12 @@
       }
     }
     $("one").hidden = frames.length < 50;
+    $("failure").hidden = data.failure == null;
+    if (data.failure != null) {
+      $("failure").textContent =
+        "首次异常 " + fmt(frames[data.failure].t, 2) + " s";
+      $("failure").onclick = () => seek(data.failure);
+    }
     $("fall").hidden = data.fall == null;
     if (data.fall != null) {
       const time = fmt(frames[data.fall].t, 2);
@@ -116,6 +122,21 @@
         m.test === "loss"
           ? "选择「中断」和「零速」，观察当时的机身速度。反馈在「恢复」时重新发布，控制器应保持零速。延迟按墙钟计算，时间轴按仿真时间显示。"
           : "比较「零速」和「判定」两帧。前者是仿真收到停车指令的时刻，后者是节点评估终点的时刻。两次前向读数之差就是停车期间继续移动的距离。";
+    } else if (data.failure != null) {
+      const gap = data.fall == null ? null : data.fall - data.failure;
+      $("exercise").textContent =
+        "首次异常时，" +
+        data.failureReason +
+        "。" +
+        (gap == null
+          ? "全程没有跌倒。对照终点和全程高度判据，看看哪一项未通过。"
+          : gap === 0
+            ? "这一帧也触发了跌倒判据。用左方向键回看之前的姿态。"
+            : "再过 " +
+              gap +
+              " 帧（" +
+              fmt(gap * 0.02, 2) +
+              " s）触发跌倒判据。点两个按钮对比姿态。");
     } else if (data.version === 1) {
       $("exercise").textContent =
         "对比第 1 秒和末帧的世界 X。用「全部 " +

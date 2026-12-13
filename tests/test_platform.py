@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import os
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -180,7 +181,7 @@ def test_registry_and_unsupported_options():
         with pytest.raises(ValueError, match="机型"):
             get_robot(invalid)
     with pytest.raises(ValueError, match="学生"):
-        Robot("student.onnx", robot="n1")
+        replace(get_robot("n1"), student=False).validate(student=True)
     with pytest.raises(ValueError, match="尚未接入"):
         get_robot("t1").validate("kit")
 
