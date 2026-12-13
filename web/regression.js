@@ -8,6 +8,7 @@
   }
   $("report").hidden = false;
   const { results, trials } = report;
+  $("intro").textContent = "策略为" + report.policy + "。" + $("intro").textContent;
   const labels = { physx: "PhysX", newton: "Newton / MJWarp" };
   const colors = ["#bb641d", "#08735a"];
   const fmt = (v, n = 3) => (Math.abs(v) < 0.5 * 10 ** -n ? 0 : v).toFixed(n);

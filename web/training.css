@@ -1,0 +1,111 @@
+h1 {
+  margin-top: 22px;
+}
+.layout {
+  margin-top: 16px;
+}
+#empty {
+  margin-top: 18px;
+  border-radius: 12px;
+  background: #fff;
+  padding: 20px;
+}
+aside {
+  gap: 10px;
+}
+.controls,
+#links {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+select {
+  font-size: 13px;
+  padding: 5px 9px;
+}
+.line {
+  font-variant-numeric: tabular-nums;
+}
+#readings .line {
+  align-items: flex-start;
+}
+#readings span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.first {
+  background: #ba5e22;
+}
+.student {
+  background: #06745d;
+}
+.expert {
+  background: #4366ae;
+}
+#readings small {
+  display: block;
+  padding-left: 18px;
+}
+#links[hidden] {
+  display: none;
+}
+#links a {
+  padding: 5px 10px;
+  background: var(--mint);
+  border-radius: 7px;
+  text-decoration: none;
+  font-size: 13px;
+}
+#links a:hover {
+  text-decoration: underline;
+}
+#parity,
+.fine {
+  font-size: 13px;
+  color: var(--muted);
+}
+#parity {
+  background: var(--mint);
+  padding: 9px 12px;
+  border-radius: 8px;
+}
+#cases .line span:last-child {
+  color: var(--green);
+}
+#cases .bad span:last-child {
+  color: #964216;
+}
+#loss {
+  height: 175px;
+}
+.fine {
+  margin-top: 13px;
+}
+details {
+  margin-top: 16px;
+}
+@media (max-width: 470px) {
+  section,
+  aside {
+    padding: 14px;
+  }
+  .controls {
+    gap: 4px;
+  }
+  select {
+    padding: 5px 7px;
+  }
+  #loss {
+    height: 155px;
+  }
+  #links {
+    gap: 4px;
+  }
+}

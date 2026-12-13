@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from lab import archive
+from lab import archive, trained
 
 from .measure import CASES, SECONDS, summarize
 
@@ -82,6 +82,7 @@ def document(results, trials, created, env):
         "seconds": SECONDS,
         "created": created,
         "revision": revision,
+        "policy": env.get("policy", "宇树专家"),
     }
 
 
@@ -148,10 +149,15 @@ def check(folder):
     return validated(folder)["results"]
 
 
-def run(backend, folder):
+def run(backend, folder, model_file=None):
     if folder.exists():
         raise FileExistsError("结果目录已存在，请换一个新目录，或使用 --verify 核对原件")
     env = archive.versions("compare")
+    model_args = []
+    if model_file:
+        env["policy"] = f"本地学生 · {model_file.parent.name}"
+        env["deployed_sha256"] = archive.digest(model_file)
+        model_args = ["--model", str(model_file)]
     for name in [
         "isaac/measure.py",
         "isaac/cases.py",
@@ -169,7 +175,8 @@ def run(backend, folder):
         for engine in BACKENDS if backend == "both" else [backend]:
             target = scratch / (engine + ".json")
             subprocess.run(
-                [sys.executable, "-u", "-m", "isaac.cases", engine, str(target)], check=True
+                [sys.executable, "-u", "-m", "isaac.cases", engine, str(target), *model_args],
+                check=True,
             )
             trials[engine] = json.loads(target.read_text())
             target.unlink()
@@ -202,9 +209,10 @@ def main():
     out = parser.add_mutually_exclusive_group()
     out.add_argument("--out", type=Path, help="新建结果目录，默认保存在 runs/regressions/")
     out.add_argument("--verify", type=Path, help="只核对本地结果与当前判据，不运行仿真")
+    trained.attach(parser)
     args = parser.parse_args()
-    if args.verify and args.backend:
-        parser.error("--verify 无需选择后端")
+    if args.verify and (args.backend or args.policy != "expert"):
+        parser.error("--verify 无需选择后端或策略")
     try:
         if args.verify:
             results = check(args.verify)
@@ -216,7 +224,7 @@ def main():
                 or Path("runs/regressions")
                 / f"{datetime.now():%Y%m%d-%H%M%S}-{backend}-{secrets.token_hex(3)}"
             )
-            results = run(backend, folder)
+            results = run(backend, folder, trained.select(parser, args))
             print(f"\n本机报告 {folder}/report.html   数据 trace.csv   版本与指标 manifest.json")
             print(f"核对结果  ./sim regress --verify {folder}")
         if not summary(results):

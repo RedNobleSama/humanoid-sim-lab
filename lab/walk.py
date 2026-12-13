@@ -12,13 +12,14 @@ from queue import Empty, SimpleQueue
 
 import numpy as np
 
+from . import trained
 from .render import aim, video
 from .robot import STOP, Robot
 from .trace import Sampler
 
 
 def experiment(args):
-    robot = Robot()
+    robot = Robot(args.model_file)
     velocity = robot.policy.command((args.speed, args.lateral, args.yaw))
     steps = round(args.seconds / robot.dt)
     with ExitStack() as stack:
@@ -82,7 +83,7 @@ def passive_view(robot, keys):
 
 
 def viewer(args):
-    robot = Robot()
+    robot = Robot(args.model_file)
     keys = SimpleQueue()
     velocity = robot.policy.command((args.speed, args.lateral, args.yaw))
     print("W/S 前进/后退，A/D 侧移，Q/E 转向，X 站定，R 重置。拖动鼠标旋转，滚轮缩放。")
@@ -133,7 +134,9 @@ def main():
     parser.add_argument("--csv", type=Path, help="导出 50 Hz 数据（walk）")
     parser.add_argument("--video", type=Path, help="导出 MP4（walk）")
     parser.add_argument("--passive", action="store_true", help="撤去控制作对照（walk）")
+    trained.attach(parser)
     args = parser.parse_args()
+    args.model_file = trained.select(parser, args)
     if args.seconds is not None and (not math.isfinite(args.seconds) or args.seconds < 0.02):
         parser.error("--seconds 至少为 0.02 秒")
     if not all(math.isfinite(x) for x in (args.speed, args.lateral, args.yaw)):

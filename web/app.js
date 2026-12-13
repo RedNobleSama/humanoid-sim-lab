@@ -72,6 +72,9 @@ function link() {
 }
 
 function render(state) {
+  if (state.policy !== sample?.policy) {
+    document.querySelector("h1").textContent = state.policy === "student" ? "G1 学生策略" : "G1 运动实验室";
+  }
   const fresh = !sample || state.revision !== sample.revision;
   if (historyData.length && state.t < historyData.at(-1)[0]) historyData = [];
   if (!historyData.length || state.t !== historyData.at(-1)[0]) {

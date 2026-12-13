@@ -18,6 +18,7 @@ from isaaclab.sim import SimulationCfg, build_simulation_context, create_prim
 from isaaclab.utils import instantiate, replace
 from isaaclab_assets.robots.unitree import G1_29DOF_CFG
 
+from lab import trained
 from lab.policy import VelocityPolicy
 from lab.robot import Robot
 
@@ -82,7 +83,7 @@ def rollout(steps, speed, reference, backend, *, turn=0.0, stop_on_fall=True):
     dt = reference.model.opt.timestep
     physics = make_physics(backend)
     cfg = SimulationCfg(device="cpu", dt=dt, use_newton_actuators=False, physics=physics)
-    other = VelocityPolicy()
+    other = VelocityPolicy(reference.policy.model_file)
     velocity = other.command((speed, 0.0, turn))
     effort_limits = reference.model.actuator_ctrlrange.T
     rows = []
@@ -157,6 +158,7 @@ def main():
     parser.add_argument("--seconds", type=float, default=6)
     parser.add_argument("--csv", type=Path)
     parser.add_argument("--html", type=Path, help="生成可离线查看的交互轨迹图")
+    trained.attach(parser)
     args = parser.parse_args()
     if not -0.5 <= args.speed <= 1.0 or not math.isfinite(args.seconds) or args.seconds < 0.02:
         parser.error("速度应在 [-0.5, 1]，时长至少 0.02 秒")
@@ -165,7 +167,7 @@ def main():
             parser.error(f"{path} 已存在，请换个文件名")
     if args.csv and args.html and args.csv.resolve() == args.html.resolve():
         parser.error("CSV 和 HTML 需要不同的文件名")
-    reference = Robot()
+    reference = Robot(trained.select(parser, args))
     rows = compare(round(args.seconds / reference.dt), args.speed, reference, args.backend)
     _, mx, my, _, bx, by, _ = rows[-1]
     print(f"两路均未跌倒，末端 X 相差 {abs(mx - bx):.3f} m，Y 相差 {abs(my - by):.3f} m")

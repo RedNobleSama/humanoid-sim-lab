@@ -17,7 +17,9 @@ G1 人形机器人实验室 · 只控制仿真
   ./sim start                中文交互实验台，默认打开本机 8929 端口
   ./sim serve / ./sim stop   后台开启或关闭本机实验台（用户级 systemd）
   ./sim lesson               从 Python 读取每秒的位移和膝关节角度
-  ./sim gait                逐帧核对 29 轴训练环境和部署接口，可导出 --json
+  ./sim imitate              从专家轨迹训练 29 轴策略并在两套引擎验证
+  ./sim walk --policy student  用自己训练的最新策略走 6 秒
+  ./sim gait                 逐帧核对 29 轴训练环境和部署接口，可导出 --json
   ./sim study                对照 6 组速度与 4 组站立实验，可加 --html、--csv
   ./sim record walk          归档一次实验，另支持 study、compare
   ./sim records              查看本机归档编号、参数与 Git 版本
@@ -70,7 +72,7 @@ HELP
             esac
         done
         ;&
-    train|tensorboard|compare|cartpole)
+    train|tensorboard|compare|cartpole|imitate)
         if [[ ! -x "$lab_env/bin/isaaclab" ]]; then
             echo '请先执行 ./sim setup-lab' >&2; exit 1
         fi
@@ -80,6 +82,10 @@ HELP
         export WANDB_MODE=disabled ISAACSIM_ASSET_ROOT="$PWD/.local/isaac-assets"
         if [[ "$command_name" != tensorboard ]]; then
             "$lab_env/bin/python" scripts/assets.py --isaac --offline
+        fi
+        if [[ "$command_name" == imitate ]]; then
+            "$lab_env/bin/python" scripts/assets.py --offline
+            exec "$lab_env/bin/python" -u -m isaac.imitate "$@"
         fi
         if [[ "$command_name" == cartpole ]]; then
             exec "$lab_env/bin/python" -m isaac.cartpole "$@"

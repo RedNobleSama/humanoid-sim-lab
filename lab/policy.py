@@ -13,7 +13,8 @@ ASSETS = Path(__file__).resolve().parents[1] / ".local" / "unitree"
 class VelocityPolicy:
     """控制器每 20 ms 给出一次目标角度，关节力矩由物理循环计算。"""
 
-    def __init__(self):
+    def __init__(self, model_file=None):
+        self.model_file = model_file
         cfg = yaml.safe_load((ASSETS / "deploy.yaml").read_text())
         self.dt = float(cfg["step_dt"])
         # Isaac Lab 按树的层级排列关节，MuJoCo 按分支排列。映射不能省。
@@ -37,8 +38,15 @@ class VelocityPolicy:
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = opts.inter_op_num_threads = 1
         self.session = ort.InferenceSession(
-            str(ASSETS / "policy.onnx"), opts, providers=["CPUExecutionProvider"]
+            str(model_file or ASSETS / "policy.onnx"), opts, providers=["CPUExecutionProvider"]
         )
+        if (
+            self.session.get_inputs()[0].name != "obs"
+            or self.session.get_inputs()[0].shape != [1, 480]
+            or self.session.get_outputs()[0].name != "actions"
+            or self.session.get_outputs()[0].shape != [1, 29]
+        ):
+            raise ValueError("模型应接收 obs[1,480] 并返回 actions[1,29]")
         self.reset()
 
     def reset(self):

@@ -15,7 +15,7 @@ from PIL import Image
 
 from isaac import regression
 
-from . import geometry, guide, replay, study
+from . import geometry, guide, replay, study, trained
 from .render import Camera
 from .robot import STOP, Robot
 from .ros import TIMEOUT, Bridge
@@ -120,6 +120,7 @@ class Session:
         r = self.robot
         return {
             "t": round(r.ticks * r.dt, 4),
+            "policy": "student" if r.policy.model_file else "expert",
             "cmd": self.cmd,
             "vx": float(r.velocity[0]),
             "x": float(r.data.qpos[0]),
@@ -236,6 +237,14 @@ async def static(request):
     name = request.path[1:] or "index.html"
     if name == "favicon.ico":
         return web.Response(status=204)
+    if name == "training":
+        try:
+            html = await asyncio.to_thread(trained.latest_page)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return web.Response(
+                status=422, text="最近的训练记录无法核对。请检查 runs/gaits 中的实验文件。"
+            )
+        return web.Response(text=html, content_type="text/html")
     if name == "regress":
         try:
             html = await asyncio.to_thread(regression.latest_page)
@@ -257,6 +266,8 @@ async def static(request):
         "study.js",
         "guide.css",
         "guide.js",
+        "training.js",
+        "training.css",
         "regression.js",
         "regression.css",
         "replay.js",
@@ -337,13 +348,14 @@ def main():
     parser.add_argument(
         "--headless", action="store_true", help="只运行 ROS 2，不创建网页和图形上下文"
     )
+    trained.attach(parser)
     args = parser.parse_args()
     if args.headless and not args.ros:
         parser.error("--headless 请配合 ./sim ros 使用")
     port = args.port if args.port is not None else (8930 if args.ros else 8929)
     if not 1024 <= port <= 65535:
         parser.error("端口范围为 1024 至 65535")
-    robot = Robot()
+    robot = Robot(trained.select(parser, args))
     with Bridge() if args.ros else nullcontext() as bridge:
         session = Session(robot, bridge)
         if bridge:

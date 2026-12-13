@@ -7,7 +7,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-from . import archive, geometry
+from . import archive, geometry, trained
 from .trace import CONTACT_N, Sampler, parse
 
 PUBLIC = archive.ROOT / "web"
@@ -16,6 +16,16 @@ DEMOS = {
     "stand": ("原地站立", 0.0, 150, True),
     "drop": ("全部撤力", 0.0, 50, False),
 }
+
+
+LEARNED = {"first": "学生策略 · 第 1 轮", "student": "学生策略 · 最终步态"}
+
+
+def from_training(key):
+    root = trained.folder("latest")
+    path = trained.checked(root, key + ".csv")
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        return parse(f, geometry.joint_names()), LEARNED[key] + " · " + root.name
 
 
 def ids():
@@ -37,6 +47,8 @@ def catalog():
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
             label = "无法读取清单"
         result.append({"key": key, "label": label})
+    if trained.index():
+        result.extend({"key": k, "label": title} for k, title in LEARNED.items())
     return result
 
 
@@ -98,7 +110,10 @@ def payload(data, title, *, at=None, joint="left_knee_joint"):
 
 def for_web(key):
     # HTTP 入口仅接受固定教学样例或校验过的本地编号，绝不将 URL 解释为文件名。
-    data, title = demo(key) if key in DEMOS else from_archive(key)
+    if key in LEARNED:
+        data, title = from_training(key)
+    else:
+        data, title = demo(key) if key in DEMOS else from_archive(key)
     return payload(data, title)
 
 
@@ -152,7 +167,10 @@ def summary(data, title, index, joint=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, prog="./sim replay")
     parser.add_argument(
-        "source", nargs="?", default="latest", help="最近的 walk、完整编号或 CSV 路径"
+        "source",
+        nargs="?",
+        default="latest",
+        help="最近的 walk、完整编号、CSV 路径、first 或 student",
     )
     location = parser.add_mutually_exclusive_group()
     location.add_argument(
@@ -163,7 +181,9 @@ def main():
     parser.add_argument("--html", type=Path, help="保存可离线旋转、拖动的回放页面")
     args = parser.parse_args()
     try:
-        if args.source.lower().endswith(".csv"):
+        if args.source in LEARNED:
+            data, title = from_training(args.source)
+        elif args.source.lower().endswith(".csv"):
             path = Path(args.source)
             with path.open(newline="", encoding="utf-8-sig") as f:
                 data = parse(f, geometry.joint_names())

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>G1 · 步态训练</title>
+  <link rel="stylesheet" href="/study.css" />
+  <link rel="stylesheet" href="/training.css" />
+</head>
+<body>
+  <header><div><b>G1 运动实验室 <span> / 步态训练</span></b><a href="/">返回实验台</a></div></header>
+  <main>
+    <h1>从第一轮到独立行走</h1>
+    <div id="empty" hidden><h2>还没有本地学生策略</h2>
+      <p>先运行 <code>./sim setup</code> 和 <code>./sim setup-lab</code>，再运行 <code>./sim imitate</code>。训练和跨仿真验证完成后刷新本页。</p>
+    </div>
+    <div id="report" hidden>
+      <p id="intro"></p>
+      <div class="layout">
+        <section>
+          <div class="chart-head">
+            <h2>向前走 6 秒</h2>
+            <div class="controls">
+              <select id="physics" aria-label="物理后端"><option value="0">MuJoCo</option><option value="5">独立 PhysX</option></select>
+              <select id="signal" aria-label="轨迹指标">
+                <option value="3">骨盆高度 · m</option><option value="1">前进 X · m</option>
+                <option value="2">侧移 Y · m</option><option value="4">航向 · °</option>
+              </select>
+            </div>
+          </div>
+          <canvas id="plot" role="img" aria-label="实测步态曲线，横轴为秒"></canvas>
+          <div class="scrub">
+            <label for="tick">仿真时间</label>
+            <input type="range" id="tick" min="0" max="299" value="49" />
+            <output for="tick" id="time"></output>
+          </div>
+          <div class="jump">
+            <button id="one">第 1 秒</button><button id="fall">首次跌倒</button><button id="end">末帧</button>
+          </div>
+        </section>
+        <aside>
+          <h2>同一指令下的表现</h2>
+          <p>目标速度为 0.50 m/s。选择图上的时刻，比较三份策略的实际读数。</p>
+          <div id="readings"></div>
+          <div id="links"><a href="/replay#first">回放第一轮</a><a href="/replay#student">回放最终步态</a></div>
+          <small>三维回放记录来自 MuJoCo。曲线在首次跌倒后仍继续采样。</small>
+        </aside>
+      </div>
+      <div class="layout">
+        <section>
+          <div class="chart-head"><h2>动作预测误差</h2><div class="legend"><span>训练轨迹</span><span>留出轨迹</span></div></div>
+          <canvas id="loss" role="img" aria-label="训练与留出轨迹的动作均方根误差，横轴为轮次"></canvas>
+          <div class="scrub">
+            <label for="epoch">训练轮次</label>
+            <input id="epoch" type="range" min="1" />
+            <output for="epoch" id="epochText"></output>
+          </div>
+          <p class="fine" id="details"></p>
+        </section>
+        <aside><h2 id="decision"></h2>
+          <p>最终策略分别在 MuJoCo 和独立 PhysX 中运行。表中是第 6 秒的平面差和航向差。</p>
+          <div id="cases"></div>
+          <p id="parity"></p>
+        </aside>
+      </div>
+      <details>
+        <summary>三个误差分别说明什么？</summary>
+        <p>训练时，随机初始化的学生网络读取 480 维历史观测，学习预测原策略的 29 个动作。误差越小，表示在给定状态下越接近专家。训练误差汇总每批更新前的计算结果，留出误差使用每轮更新后的策略，按完整轨迹分组。</p>
+        <p>导出误差用同一批留出输入，比较学生网络在 PyTorch 和 ONNX Runtime 下的输出。这里比较同一个模型的两种表示。</p>
+        <p>闭环测试中，每个策略都读取自己的物理反馈。一点点动作偏差，也会改变下一次输入。上面的两套曲线可以帮助判断策略在系统里能否持续行走。通过 6 秒测试并不代表能应对任意地形或真实硬件。</p>
+      </details>
+      <footer id="revision"></footer>
+    </div>
+    <noscript>请启用 JavaScript。</noscript>
+  </main>
+  <script type="application/json" id="data">__TRAINING__</script>
+  <script src="/training.js"></script>
+</body>
+</html>

@@ -9,10 +9,10 @@ STOP = (0.0, 0.0, 0.0)
 
 
 class Robot:
-    def __init__(self):
+    def __init__(self, model_file=None):
         self.model = m = mj.MjModel.from_xml_path(str(ASSETS / "scene_29dof.xml"))
         self.data = mj.MjData(m)
-        self.policy = p = VelocityPolicy()
+        self.policy = p = VelocityPolicy(model_file)
         self.dt = p.dt
         self.substeps = round(self.dt / m.opt.timestep)
         if not np.isclose(self.substeps * m.opt.timestep, self.dt):

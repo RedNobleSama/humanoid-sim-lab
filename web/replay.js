@@ -447,7 +447,7 @@
           : data.frames.some((g) => g.cmd.some((v, i) => v !== f.cmd[i]))
             ? "变速指令"
             : "前向 " + fmt(f.cmd[0], 2) + " m/s");
-      $("archive").value = which.includes("-walk-") ? which : "";
+      $("archive").value = which.includes("-walk-") || ["first", "student"].includes(which) ? which : "";
       for (const b of document.querySelectorAll("[data-key]"))
         b.setAttribute("aria-pressed", String(b.dataset.key === key));
       const legacy = data.version === 1;
@@ -498,7 +498,7 @@
         $("content").hidden = true;
         return error(new Error("找不到该记录，请从本地归档或样例中选择。"));
       }
-      return load(wanted || entries[0]?.key || "walk");
+      return load(wanted || entries.find((e) => e.key.includes("-walk-"))?.key || "walk");
     }
     window.addEventListener("hashchange", fromURL);
     await fromURL();
