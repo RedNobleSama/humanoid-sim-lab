@@ -110,7 +110,7 @@ function link() {
     }
     if (!$("link").classList.contains("ok")) {
       $("link").className = "status ok";
-      $("link").textContent = state.ros ? "ROS 2 已连接" : "本机已连接";
+      $("link").textContent = state.ros ? "ROS 2 已连接" : "仿真已连接";
     }
     render(state);
   };

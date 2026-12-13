@@ -23,7 +23,9 @@ case "$command_name" in
   ./sim setup                安装 MuJoCo 并校验所有机型，可加 --robot t1
   ./sim check                离线测试整个工程，可加 --robot t1 专测此机型
   ./sim start                中文交互实验台，默认打开本机 8929 端口
-  ./sim serve / ./sim stop   后台开启或关闭本机实验台（用户级 systemd）
+  ./sim serve / ./sim stop   后台开启或关闭实验台（用户级 systemd）
+  ./sim web-host             查看本项目实验台的默认监听地址
+  ./sim web-host 0.0.0.0     监听所有 IPv4 网卡并重启已运行的后台实验台，127.0.0.1 恢复本机访问
   ./sim lesson               从 Python 读取每秒的位移和膝关节角度
   ./sim compare --robot t1   同一份 T1 策略分别在 MuJoCo 和 PhysX 行走
   ./sim imitate --robot t1   训练学生策略并在两套引擎验证，默认 G1
@@ -60,6 +62,7 @@ HELP
         exit 0 ;;
     doctor) exec bash scripts/doctor.sh ;;
     robots) exec python3 -m robots "$@" ;;
+    web-host) exec python3 -m lab.listen "$@" ;;
     serve|stop) exec bash scripts/service.sh "$command_name" "$@" ;;
     plan)
         if [[ ! -x "$python_bin" ]]; then

@@ -16,12 +16,13 @@ from PIL import Image
 from isaac import regression
 from robots import ROBOTS, get_robot
 
-from . import backends, geometry, guide, joint, matchup, replay, stresspage, study, trained
+from . import backends, geometry, guide, joint, listen, matchup, replay, stresspage, study, trained
 from .render import Camera, PoseDisplay
 from .robot import STOP, Robot
 from .ros import TIMEOUT, Bridge
 
 PUBLIC = Path(__file__).resolve().parents[1] / "web"
+LOCAL_IP = web.RequestKey("local_ip", str)
 VIEWS = {
     "angle": (125, -12, 2.15),
     "side": (90, -10, 2.15),
@@ -159,9 +160,7 @@ class Console:
         self.dirty = True
 
     async def socket(self, request):
-        if request.headers.get("Origin") != f"http://{request.host}":
-            raise web.HTTPForbidden()
-        ws = web.WebSocketResponse(max_msg_size=2048, heartbeat=15, compress=False)
+        ws = web.WebSocketResponse(max_msg_size=2048, heartbeat=15, timeout=2, compress=False)
         await ws.prepare(request)
         spec = self.sim.spec
         await ws.send_json(
@@ -265,8 +264,10 @@ class Console:
                 await task
 
     async def shutdown(self):
-        for ws in tuple(self.clients):
-            await ws.close(code=1001, message=b"Simulation ended")
+        # 切换监听范围时并行关闭连接，避免等待每个离线设备的关闭回执。
+        await asyncio.gather(
+            *(ws.close(code=1001, message=b"Simulation ended", drain=False) for ws in self.clients)
+        )
 
 
 async def static(request, robot="g1"):
@@ -306,7 +307,8 @@ async def static(request, robot="g1"):
         return web.Response(text=html, content_type="text/html")
     if name in guide.PAGES:
         return web.Response(
-            text=await asyncio.to_thread(guide.page, name, robot=robot), content_type="text/html"
+            text=await asyncio.to_thread(guide.page, name, robot=robot, address=request[LOCAL_IP]),
+            content_type="text/html",
         )
     if name not in {
         "index.html",
@@ -334,20 +336,39 @@ async def static(request, robot="g1"):
     return web.FileResponse(PUBLIC / name)
 
 
-def make_app(session, port):
+def browser_access(port, host):
+    """按本次连接实际到达的网卡核对 Host。只接受同源的浏览器控制请求。"""
+
     @web.middleware
-    async def local(request, handler):
-        if request.host not in {f"127.0.0.1:{port}", f"localhost:{port}"}:
+    async def check(request, handler):
+        transport = request.transport
+        local = transport.get_extra_info("sockname") if transport else None
+        if not local or local[1] != port or host not in (listen.ALL, local[0]):
             raise web.HTTPForbidden()
+        allowed = {f"{local[0]}:{port}"}
+        if local[0] == listen.LOOPBACK:
+            allowed.add(f"localhost:{port}")
+            if host == listen.ALL:
+                allowed.add(f"{listen.ALL}:{port}")
+        if request.headers.getall("Host", []) != [request.host] or request.host not in allowed:
+            raise web.HTTPForbidden()
+        origins = request.headers.getall("Origin", [])
+        if (origins or request.path == "/ws") and origins != [f"http://{request.host}"]:
+            raise web.HTTPForbidden()
+        request[LOCAL_IP] = local[0]
         resp = await handler(request)
         resp.headers["Cache-Control"] = "no-store"
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; "
-            "connect-src 'self' ws://127.0.0.1:" + str(port) + " ws://localhost:" + str(port)
+            f"connect-src 'self' ws://{request.host}"
         )
         return resp
 
+    return check
+
+
+def make_app(session, port, host=listen.LOOPBACK):
     default = session.spec.key
     can_switch = (
         session.robot.backend == "mujoco"
@@ -374,6 +395,7 @@ def make_app(session, port):
         return web.json_response(
             {
                 "default": default,
+                "listen": host,
                 "robots": choices,
                 "backend": session.robot.backend,
                 "ros": bool(session.bridge),
@@ -397,8 +419,6 @@ def make_app(session, port):
             await console.shutdown()
 
     async def socket(request):
-        if request.headers.get("Origin") != f"http://{request.host}":
-            raise web.HTTPForbidden()
         key = selected(request)
         async with start_lock:
             if key not in consoles:
@@ -446,8 +466,6 @@ def make_app(session, port):
         return web.Response(text=joint.page(selected(request)), content_type="text/html")
 
     async def joint_data(request):
-        if request.headers.get("Origin") not in (None, f"http://{request.host}"):
-            raise web.HTTPForbidden()
         robot = selected(request)
         query = request.query
         try:
@@ -463,8 +481,6 @@ def make_app(session, port):
     replay_lock = asyncio.Lock()
 
     async def playback(request):
-        if request.headers.get("Origin") not in (None, f"http://{request.host}"):
-            raise web.HTTPForbidden()
         key = request.match_info["key"]
         robot = selected(request)
 
@@ -496,7 +512,7 @@ def make_app(session, port):
             return await static(request, key)
         return await static(request)
 
-    app = web.Application(middlewares=[local])
+    app = web.Application(middlewares=[browser_access(port, host)])
     app.router.add_get("/", index)
     app.router.add_get("/api/robots", profiles)
     app.router.add_get("/ws", socket)
@@ -515,6 +531,11 @@ def make_app(session, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--port", type=int)
+    parser.add_argument(
+        "--host",
+        choices=listen.HOSTS,
+        help="仅覆盖本次实验台的监听地址，默认使用 ./sim web-host 设置",
+    )
     parser.add_argument("--ros", action="store_true")
     parser.add_argument("--no-open", action="store_true", help="不自动打开浏览器")
     parser.add_argument(
@@ -524,6 +545,10 @@ def main():
     args = parser.parse_args()
     if args.headless and not args.ros:
         parser.error("--headless 请配合 ./sim ros 使用")
+    try:
+        host = args.host or (listen.LOOPBACK if args.headless else listen.configured_host())
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     model = trained.select(parser, args)
     default_port = get_robot(args.robot).web_port(args.backend)
     port = args.port if args.port is not None else (8930 if args.ros else default_port)
@@ -548,6 +573,11 @@ def main():
         url = f"http://127.0.0.1:{port}/"
 
         def ready(_):
+            if host == listen.ALL:
+                print(
+                    f"监听 {host}:{port}，未设登录验证。其他设备请使用本机网卡的 IPv4 地址。",
+                    flush=True,
+                )
             print(
                 f"{robot.spec.label} 实验室 · {robot.backend}   {url}   在本终端按 Ctrl+C 退出。",
                 flush=True,
@@ -557,7 +587,7 @@ def main():
 
         try:
             web.run_app(
-                make_app(session, port), host="127.0.0.1", port=port, print=ready, access_log=None
+                make_app(session, port, host), host=host, port=port, print=ready, access_log=None
             )
         except OSError as exc:
             raise SystemExit(

@@ -31,12 +31,13 @@ if [[ ! -x .venv/bin/python ]]; then
     echo '请先执行 ./sim setup' >&2
     exit 1
 fi
+host=$(python3 -m lab.listen)
 .venv/bin/python scripts/assets.py --offline --robot "$robot"
 if ! systemctl --user is-active --quiet "$unit"; then
     systemd-run --user --quiet --collect --unit="$unit" --working-directory="$PWD" \
         "$PWD/sim" start --robot "$robot" --no-open
 fi
-if .venv/bin/python - "$url" "$robot" <<'PY'
+if .venv/bin/python - "$url" "$robot" "$host" <<'PY'
 import json
 import sys
 from time import sleep
@@ -47,7 +48,8 @@ for _ in range(80):
     try:
         with client.open(sys.argv[1] + "api/robots", timeout=0.5) as res:
             info = json.load(res)
-            if info["default"] == sys.argv[2] and info["backend"] == "mujoco" and not info["ros"]:
+            if (info["default"] == sys.argv[2] and info["backend"] == "mujoco"
+                    and not info["ros"] and info.get("listen", "127.0.0.1") == sys.argv[3]):
                 break
     except (OSError, ValueError, KeyError):
         pass
@@ -57,7 +59,10 @@ else:
 PY
 then
     if systemctl --user is-active --quiet "$unit"; then
-        echo "实验台已就绪  $url  执行 ./sim stop --robot $robot 可停止。"
+        if [[ "$host" == 0.0.0.0 ]]; then
+            echo "当前监听所有 IPv4 网卡，未设登录验证。"
+        fi
+        echo "实验台已就绪  $url  监听 $host:$port  执行 ./sim stop --robot $robot 可停止。"
         exit 0
     fi
 fi

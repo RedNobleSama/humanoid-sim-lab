@@ -3,6 +3,7 @@
 import argparse
 import re
 from html import escape
+from ipaddress import IPv4Address
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -64,7 +65,10 @@ def validate(done, pending):
         seen.add(number)
 
 
-def href(link, offline):
+def href(link, offline, address=None):
+    # 仿真网页使用实际到达的网卡地址，保留各实验的端口、机型和锚点。
+    if not offline and address and re.match(r"http://127\.0\.0\.1:89\d{2}/", link):
+        return link.replace("127.0.0.1", str(IPv4Address(address)), 1)
     file, _, anchor = link.partition("#")
     if file in DOCS:
         if anchor:
@@ -77,7 +81,7 @@ def href(link, offline):
     return urljoin(REPO + "docs/", link)
 
 
-def render(slug, offline=False):
+def render(slug, offline=False, address=None):
     # 只读取固定的仓库文档，不接收用户输入的文件名或 Markdown。
     md = MarkdownIt().enable("table")
     tokens = md.parse(source(slug))
@@ -86,7 +90,7 @@ def render(slug, offline=False):
             token.attrSet("class", "num")
         for child in token.children or ():
             if child.type == "link_open":
-                url = href(child.attrGet("href"), offline)
+                url = href(child.attrGet("href"), offline, address)
                 child.attrSet("href", url)
                 if url.startswith("https://"):
                     child.attrSet("rel", "noreferrer")
@@ -111,7 +115,7 @@ def render(slug, offline=False):
     return f'<article id="{slug}">{html}</article>'
 
 
-def page(slug="plan", *, offline=False, robot=None):
+def page(slug="plan", *, offline=False, robot=None, address=None):
     title = "项目手册" if offline else PAGES[slug][0]
     links = []
     if not offline:
@@ -127,7 +131,7 @@ def page(slug="plan", *, offline=False, robot=None):
     for name, (label, _) in PAGES.items():
         current = ' aria-current="page"' if not offline and slug == name else ""
         links.append(f'<a href="{"#" if offline else "/"}{name}"{current}>{label}</a>')
-    content = "".join(render(name, offline) for name in (PAGES if offline else (slug,)))
+    content = "".join(render(name, offline, address) for name in (PAGES if offline else (slug,)))
     if offline:
         style = f"<style>{(PUBLIC / 'guide.css').read_text()}</style>"
         script = f"<script>{(PUBLIC / 'guide.js').read_text()}</script>"

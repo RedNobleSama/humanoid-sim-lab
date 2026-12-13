@@ -1,9 +1,10 @@
-"""Test real frames, a single step, pause, reconnection, and local-only WebSocket access."""
+"""Test real frames, a single step, pause, reconnection, and same-origin WebSocket access."""
 
 import argparse
 import asyncio
 import io
 import json
+from ipaddress import IPv4Address
 
 from aiohttp import ClientSession, WSMsgType, WSServerHandshakeError
 from PIL import Image
@@ -25,11 +26,14 @@ async def read_frame(ws, key, value):
             raise RuntimeError("没有收到仿真帧")
 
 
-async def verify(port, backend, trial, robot=None):
-    url = f"http://127.0.0.1:{port}"
+async def verify(port, backend, trial, robot=None, host="127.0.0.1"):
+    url = f"http://{host}:{port}"
     async with ClientSession() as client:
         async with client.get(url + "/api/robots") as response:
             info = await response.json()
+            assert f"ws://{host}:{port}" in response.headers["Content-Security-Policy"]
+        async with client.get(url, headers={"Host": f"example.invalid:{port}"}) as response:
+            assert response.status == 403
         robot = robot or info["default"]
         assert robot in info["robots"] and info["backend"] == backend and not info["ros"]
         selected = "?robot=" + robot
@@ -84,12 +88,13 @@ async def verify(port, backend, trial, robot=None):
             url + "/api/replay/catalog", headers={"Origin": "https://example.org"}
         ) as response:
             assert response.status == 403
-        try:
-            await client.ws_connect(url + "/ws", origin="https://example.org")
-        except WSServerHandshakeError as error:
-            assert error.status == 403
-        else:
-            raise AssertionError("跨来源访问应被拒绝")
+        for origin in (None, "https://example.org"):
+            try:
+                await client.ws_connect(url + "/ws", origin=origin)
+            except WSServerHandshakeError as error:
+                assert error.status == 403
+            else:
+                raise AssertionError("来源不符或缺失的 WebSocket 应被拒绝")
         async with client.ws_connect(url + "/ws" + selected, origin=url) as ws:
             await ws.send_json({"op": "reset"})
             await ws.send_json({"op": "move", "value": [0.5, 0, 0]})
@@ -151,11 +156,19 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--robot", choices=("g1", "t1", "n1"), help="默认测试该服务的初始机型")
     parser.add_argument("--port", type=int, default=8929)
+    parser.add_argument(
+        "--host",
+        type=IPv4Address,
+        default="127.0.0.1",
+        help="独立测试实验台的 IPv4 地址，会重置仿真",
+    )
     parser.add_argument("--backend", choices=("mujoco", "physx", "newton"), default="mujoco")
     parser.add_argument(
         "--trial", action="store_true", help="额外验证行走、撤力和复位，使用单独的测试会话"
     )
     args = parser.parse_args()
     asyncio.run(
-        asyncio.wait_for(verify(args.port, args.backend, args.trial, args.robot), timeout=120)
+        asyncio.wait_for(
+            verify(args.port, args.backend, args.trial, args.robot, args.host), timeout=120
+        )
     )
