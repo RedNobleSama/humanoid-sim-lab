@@ -1,0 +1,180 @@
+"""50 Hz 步态记录。保留第一版的全部列与顺序，尾部增加姿态和控制采样。"""
+
+import csv
+import math
+from dataclasses import dataclass
+
+import mujoco as mj
+import numpy as np
+
+VERSION = 2
+DT = 0.02
+CONTACT_N = 1.0
+BASE = (
+    "time_s",
+    "cmd_vx",
+    "cmd_vy",
+    "cmd_wz",
+    "world_x",
+    "world_y",
+    "height_m",
+    "body_vx",
+    "body_vy",
+    "body_vz",
+)
+EXTRA = (
+    "trace_version",
+    "base_qw",
+    "base_qx",
+    "base_qy",
+    "base_qz",
+    "active",
+    "left_foot_n",
+    "right_foot_n",
+)
+
+
+def columns(names, *, version=VERSION):
+    basic = [*BASE, *names]
+    if version == 1:
+        return basic
+    return [*basic, *EXTRA, *("target_" + n for n in names), *("effort_" + n for n in names)]
+
+
+class Sampler:
+    """读取当前控制周期结束时的状态，不推进物理或更新策略。"""
+
+    def __init__(self, robot):
+        self.robot = robot
+        model = robot.model
+        self.floor = model.geom("floor").id
+        self.feet = {
+            model.body(side + "_ankle_roll_link").id: i for i, side in enumerate(("left", "right"))
+        }
+        self.header = columns(robot.names)
+        if (
+            robot.dt != DT
+            or not np.all(model.actuator_gear[:, 0] == 1)
+            or not np.all(model.actuator_gear[:, 1:] == 0)
+        ):
+            raise ValueError("请核对 G1 采样周期和直驱电机传动比")
+
+    def loads(self):
+        """两只脚各自与地面的法向力之和 (N)。排除自碰撞和身体其他部位。"""
+        m, d = self.robot.model, self.robot.data
+        values = [0.0, 0.0]
+        wrench = np.empty(6)
+        for index, contact in enumerate(d.contact):
+            a, b = contact.geom
+            if self.floor != a and self.floor != b:
+                continue
+            foot = self.feet.get(m.geom_bodyid[b if a == self.floor else a])
+            if foot is not None and contact.efc_address >= 0:
+                mj.mj_contactForce(m, d, index, wrench)
+                values[foot] += float(wrench[0])
+        return values
+
+    def sample(self, *, active):
+        r = self.robot
+        d = r.data
+        # 电机关闭时无有效位置指令。留空，避免沿用历史目标或伪造零目标。
+        targets = r.policy.target if active else [None] * len(r.names)
+        return [
+            round(d.time, 6),
+            *r.cmd,
+            *d.qpos[:3],
+            *r.velocity,
+            *d.qpos[7:],
+            VERSION,
+            *d.qpos[3:7],
+            int(active),
+            *self.loads(),
+            *targets,
+            *d.actuator_force,
+        ]
+
+
+@dataclass(frozen=True)
+class Trace:
+    names: list[str]
+    version: int
+    frames: list[dict]
+
+    def locate(self, seconds):
+        if seconds is None:
+            return min(49, len(self.frames) - 1)
+        start, end = self.frames[0]["t"], self.frames[-1]["t"]
+        if not math.isfinite(seconds) or not start <= seconds <= end:
+            raise ValueError(f"时间应在 {start:.2f} 至 {end:.2f} s 范围内")
+        # 取最接近的采样点，正中间选较晚一帧。原始 CSV 从 0.02 s 开始。
+        return min(len(self.frames) - 1, math.floor(seconds / DT + 0.5 + 1e-9) - 1)
+
+
+def parse(stream, names):
+    reader = csv.reader(stream, strict=True)
+    try:
+        header = next(reader, None)
+        if header == columns(names, version=1):
+            version = 1
+        elif header == columns(names):
+            version = VERSION
+        else:
+            raise ValueError("需要 walk 导出的 G1 步态 CSV，请检查 29 个关节名称、顺序与格式版本")
+        frames = []
+        for row in reader:
+            try:
+                if len(row) != len(header):
+                    raise ValueError("列数与表头不符")
+                frames.append(decode(row, version, len(frames) + 1, len(names)))
+            except ValueError as exc:
+                raise ValueError(f"CSV 第 {reader.line_num} 行，{exc}") from exc
+    except csv.Error as exc:
+        raise ValueError(f"CSV 第 {reader.line_num} 行，无法解析数据") from exc
+    if not frames:
+        raise ValueError("步态记录没有采样")
+    return Trace(list(names), version, frames)
+
+
+def decode(row, version, tick, count):
+    def numbers(values):
+        try:
+            data = [float(value) for value in values]
+        except (TypeError, ValueError):
+            raise ValueError("采样字段缺失或不是数值") from None
+        if not all(map(math.isfinite, data)):
+            raise ValueError("采样必须是有限数值")
+        return data
+
+    split = len(BASE) + count
+    values = numbers(row[:split])
+    t = values[0]
+    if not math.isclose(t, tick * DT, rel_tol=0, abs_tol=1e-8):
+        raise ValueError(f"时间异常，应为 {tick * DT:.2f} s，实际为 {t:g} s。请检查漏帧或重复帧")
+    frame = {
+        "t": t,
+        "cmd": values[1:4],
+        "position": values[4:7],
+        "velocity": values[7:10],
+        "q": values[10:],
+    }
+    if version == 1:
+        return frame
+    extra = numbers(row[split : split + len(EXTRA)])
+    if extra[0] != VERSION or extra[5] not in (0, 1):
+        raise ValueError("采样版本或电机开关无效")
+    quat, active, feet = extra[1:5], bool(extra[5]), extra[6:8]
+    if abs(math.hypot(*quat) - 1) > 1e-6:
+        raise ValueError("基座四元数不是单位四元数")
+    if min(feet) < 0:
+        raise ValueError("地面法向力不能为负")
+    targets, effort = row[-2 * count : -count], numbers(row[-count:])
+    if not active and (any(targets) or any(effort)):
+        raise ValueError("撤力时目标列应为空，电机力矩应为零")
+    frame.update(
+        quat=quat,
+        active=active,
+        feet=feet,
+        target=numbers(targets) if active else None,
+        effort=effort,
+    )
+    return frame

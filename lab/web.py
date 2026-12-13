@@ -13,7 +13,7 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 from PIL import Image
 
-from . import guide, study
+from . import geometry, guide, replay, study
 from .render import Camera
 from .robot import STOP, Robot
 from .ros import TIMEOUT, Bridge
@@ -234,6 +234,8 @@ async def static(request):
     name = request.path[1:] or "index.html"
     if name == "favicon.ico":
         return web.Response(status=204)
+    if name == "replay":
+        return web.Response(text=replay.page(), content_type="text/html")
     if name in guide.PAGES:
         return web.Response(text=guide.page(name), content_type="text/html")
     if name not in {
@@ -244,6 +246,9 @@ async def static(request):
         "study.js",
         "guide.css",
         "guide.js",
+        "replay.js",
+        "replay.css",
+        "pose.js",
     }:
         raise web.HTTPNotFound()
     return web.FileResponse(PUBLIC / name)
@@ -274,10 +279,37 @@ def make_app(session, port):
                 study_page = await asyncio.to_thread(lambda: study.page(study.collect()))
         return web.Response(text=study_page, content_type="text/html")
 
+    replay_lock = asyncio.Lock()
+
+    async def playback(request):
+        if request.headers.get("Origin") not in (None, f"http://{request.host}"):
+            raise web.HTTPForbidden()
+        key = request.match_info["key"]
+
+        def output():
+            if key == "catalog":
+                return replay.encode(replay.catalog())
+            if key == "model":
+                return replay.encode(geometry.meshes())
+            return replay.encode(replay.for_web(key))
+
+        try:
+            async with replay_lock:
+                body = await asyncio.to_thread(output)
+            return web.Response(text=body, content_type="application/json")
+        except (ValueError, KeyError, TypeError, OSError, OverflowError) as exc:
+            msg = (
+                str(exc)
+                if isinstance(exc, ValueError)
+                else "无法读取步态归档，请用 ./sim records 核对。"
+            )
+            return web.json_response({"error": msg}, status=400)
+
     app = web.Application(middlewares=[local])
     console = Console(session)
     app.router.add_get("/ws", console.socket)
     app.router.add_get("/study", analysis)
+    app.router.add_get("/api/replay/{key}", playback)
     app.router.add_get("/{name:.*}", static)
     app.cleanup_ctx.append(console.cleanup)
     app.on_shutdown.append(console.shutdown)

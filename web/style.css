@@ -676,7 +676,7 @@ dialog a {
   text-align: center;
   margin-top: 7px;
 }
-@media (max-width: 960px) {
+@media (max-width: 1060px) {
   .stack {
     display: none;
   }
@@ -685,7 +685,7 @@ dialog a {
     margin-left: 0;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 866px) {
   .bar {
     height: auto;
     flex-wrap: wrap;

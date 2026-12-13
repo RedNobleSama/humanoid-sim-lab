@@ -56,6 +56,8 @@ def versions(task):
         env = ROOT / ".local/isaac-venv"
     else:
         sources += [f"lab/{task}.py"]
+        if task == "walk":
+            sources += ["lab/trace.py"]
     python = env / "bin/python"
     if not python.is_file():
         raise ValueError("请先执行 ./sim setup-lab" if compare else "请先执行 ./sim setup")
@@ -179,7 +181,7 @@ def directory_ids():
     )
 
 
-def read(run_id):
+def manifest(run_id):
     if run_id == "latest":
         candidates = directory_ids()
         if not candidates:
@@ -202,6 +204,13 @@ def read(run_id):
         raise ValueError("归档版本、编号或实验类型不匹配")
     task, params = record["task"], record["parameters"]
     validate(task, params)
+    return record
+
+
+def read(run_id):
+    record = manifest(run_id)
+    trace = STORE / record["id"] / "trace.csv"
+    task, params = record["task"], record["parameters"]
     if digest(trace) != record["csv_sha256"] or measure(task, params, trace) != record["metrics"]:
         raise ValueError("原始数据或指标已改变，请保留原件并另建一次实验")
     return record
@@ -234,6 +243,10 @@ def run(task, params, previous=None):
             "metrics": metrics,
             "csv_sha256": digest(trace),
         }
+        if task == "walk":
+            from .trace import DT, VERSION
+
+            report["protocol"] = {"trace_version": VERSION, "sample_dt_s": DT}
         if task == "study":
             from .study import GAINS, SPEEDS
 
@@ -268,6 +281,8 @@ def run(task, params, previous=None):
         folder.rename(STORE / run_id)
     print(f"已保存 runs/experiments/{run_id}/")
     print(f"复测命令  ./sim repeat {run_id}")
+    if task == "walk":
+        print(f"逐帧查看  ./sim replay {run_id}")
     return report
 
 

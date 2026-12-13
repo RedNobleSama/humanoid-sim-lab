@@ -14,6 +14,7 @@ import numpy as np
 
 from .render import aim, video
 from .robot import STOP, Robot
+from .trace import Sampler
 
 
 def experiment(args):
@@ -26,21 +27,8 @@ def experiment(args):
             args.csv.parent.mkdir(parents=True, exist_ok=True)
             stream = stack.enter_context(args.csv.open("x", newline=""))
             writer = csv.writer(stream)
-            writer.writerow(
-                [
-                    "time_s",
-                    "cmd_vx",
-                    "cmd_vy",
-                    "cmd_wz",
-                    "world_x",
-                    "world_y",
-                    "height_m",
-                    "body_vx",
-                    "body_vy",
-                    "body_vz",
-                    *robot.names,
-                ]
-            )
+            sampler = Sampler(robot)
+            writer.writerow(sampler.header)
         frame = stack.enter_context(video(robot, args.video)) if args.video else None
         print(
             "电机关闭，观察自由跌落"
@@ -55,9 +43,7 @@ def experiment(args):
             min_z = min(min_z, d.qpos[2])
             speeds.append(robot.velocity[0])
             if writer:
-                writer.writerow(
-                    [round(d.time, 6), *robot.cmd, *d.qpos[:3], *robot.velocity, *d.qpos[7:]]
-                )
+                writer.writerow(sampler.sample(active=not args.passive))
             if frame and i % 2 == 0:
                 frame()
         x, y = robot.data.qpos[:2]

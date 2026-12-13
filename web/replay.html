@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>G1 · 轨迹回放</title>
+  <link rel="stylesheet" href="/replay.css" />
+</head>
+<body>
+  <header><div class="wrap">
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="9" fill="#173732" />
+        <g fill="none" stroke="#b7f4cc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 12h9l5 6 6-1M16 13l-3 8 6 2 2 6M13 21l-3 7H6"/><circle cx="20" cy="7.5" r="2.5"/>
+        </g>
+      </svg>
+      <b>G1 运动实验室</b><h1>轨迹回放</h1>
+    </div>
+    <a href="/">返回实验台</a>
+  </div></header>
+  <main class="wrap">
+    <section class="sources" id="sources" hidden aria-label="选择回放数据">
+      <div id="samples"><span>教学样例</span>
+        <button data-key="walk">前进</button><button data-key="stand">站立</button><button data-key="drop">撤力</button>
+      </div>
+      <label class="archive"><select id="archive" aria-label="本地步态归档"><option value="">本地归档</option></select></label>
+    </section>
+    <div id="notice" role="status">正在读取姿态和关节记录…</div>
+    <noscript>请启用 JavaScript 查看交互回放。</noscript>
+    <div id="content" hidden>
+      <div class="subtitle">
+        <strong id="title"></strong><span id="spec"></span>
+      </div>
+      <div class="layout">
+        <article class="scene">
+          <div id="viewport" aria-label="G1 姿态图">
+            <canvas id="floor" aria-hidden="true"></canvas>
+            <canvas id="mesh" aria-hidden="true"></canvas>
+            <canvas id="overlay" role="img" aria-label="拖动旋转姿态，滚轮缩放"></canvas>
+            <span id="viewLabel"></span>
+            <select id="view" aria-label="回放视角">
+              <option value="angle">斜前方</option><option value="side">侧面</option>
+              <option value="front">正面</option><option value="above">俯视</option>
+              <option value="custom" hidden>自由视角</option>
+            </select>
+            <span id="hint">拖动旋转 · 滚轮缩放</span>
+            <button id="reset" title="恢复斜前方视角">复位视角</button>
+          </div>
+          <div class="spatial">
+            <div>世界 X <b id="x"></b></div><div>世界 Y <b id="y"></b></div>
+            <div>骨盆高度 <b id="z"></b></div><div>前向速度 <b id="vx"></b></div>
+          </div>
+        </article>
+        <section class="signals">
+          <div class="line jointHead">
+            <div><label for="joint">关节</label> <select id="joint"></select></div>
+            <code id="jointName"></code>
+            <button id="inspect">全部 29 轴</button>
+          </div>
+          <div class="readings">
+            <div>实测角度 <small>rad</small><b id="actual"></b></div>
+            <div id="targetCol">目标角度 <small>rad</small><b id="target"></b></div>
+            <div id="effortCol">电机力矩 <small>N·m</small><b id="effort"></b></div>
+          </div>
+          <canvas id="signals" role="img" aria-label="实测角度、目标角度、力矩和双脚接触区间，可拖动定位"></canvas>
+          <div id="feet" class="line">
+            <span id="left"></span><span id="right"></span><b id="phase"></b>
+          </div>
+          <p id="legacy" hidden>旧版没有基座朝向、目标角、力矩和足底受力。保留原始位置、速度和关节角。重新运行 <code>./sim record walk</code> 可生成新版数据。</p>
+        </section>
+      </div>
+      <section class="transport">
+        <div class="scrub">
+          <output id="time" for="frame"></output>
+          <input type="range" id="frame" step="1" min="0" aria-label="回放时间轴" />
+          <span id="count"></span>
+        </div>
+        <div class="controls">
+          <div class="buttons">
+            <button id="play">播放</button>
+            <button id="prev" aria-label="上一帧" title="上一帧（左方向键）"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4v12M16 4 7 10l9 6Z"/></svg></button>
+            <button id="next" aria-label="下一帧" title="下一帧（右方向键）"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 4v12M4 4l9 6-9 6Z"/></svg></button>
+            <select id="speed" aria-label="播放速度">
+              <option value="0.25">0.25×</option><option value="0.5" selected>0.5×</option><option value="1">1×</option>
+            </select>
+          </div>
+          <div class="jumps">
+            <button id="first">首帧</button><button id="off" hidden>左脚卸载</button>
+            <button id="on" hidden>左脚着地</button><button id="one">第 1 秒</button><button id="last">末帧</button>
+          </div>
+        </div>
+      </section>
+      <aside><b>试一试</b><p id="exercise"></p></aside>
+      <details><summary>查看基座状态与采样说明</summary>
+        <div id="base"></div>
+        <p>时间轴从 0.02 s 开始，每帧对应 10 个物理步。按空格播放或暂停，左右方向键每次移动 20 ms。单击曲线也可以直接定位。每个采样点保留当时的读数，播放时可能跳过部分显示帧。</p>
+        <p id="method">三维姿态由已保存的骨盆位置、四元数和 29 个关节角通过 MuJoCo 正向运动学计算。只读回放不重新推理，也不改变实验台的状态。青色圆环标记关节原点。足底色条表示该脚与地面间的总法向力超过 1 N。小于等于 1 N 只代表该脚在此采样时刻未达到判据。撤力时没有有效的目标角，电机力矩为零，碰撞仍可产生外力。</p>
+        <p id="controlNote">目标角是当前控制周期采用的指令。实测角度与足底力取周期末的状态。力矩是最近一个物理子步的电机指令经模型限幅后的读数。角度和力矩用不同纵轴，上下共用同一时间轴。</p>
+        <p id="recordHelp">本地步态可用 <code>./sim record walk --speed 0.5 --seconds 6</code> 生成，刷新本页后从「本地归档」选择。教学样例由独立仿真实例计算，不写入本地历史。</p>
+      </details>
+      <details id="license" hidden><summary>Unitree G1 模型许可</summary><pre id="terms"></pre></details>
+      <footer>Unitree G1　 /　MuJoCo　 /　只读回放　 /　仅用于仿真</footer>
+    </div>
+  </main>
+  <dialog id="all" aria-labelledby="allTitle">
+    <form method="dialog"><h2 id="allTitle"></h2><button aria-label="关闭关节表">关闭</button></form>
+    <p>选择一个关节，返回曲线和三维视图。</p>
+    <div class="table"><table>
+      <thead><tr><th>关节</th><th>实测 rad</th><th id="headTarget">目标 rad</th><th id="headEffort">力矩 N·m</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </dialog>
+  <!--OFFLINE-->
+  <script src="/pose.js"></script>
+  <script src="/replay.js"></script>
+</body>
+</html>

@@ -1,0 +1,191 @@
+"""按采样时间查看 walk 记录。只读历史数据，旧版 CSV 没有姿态时只显示已有数值。"""
+
+import argparse
+import csv
+import io
+import json
+from functools import lru_cache
+from pathlib import Path
+
+from . import archive, geometry
+from .trace import CONTACT_N, Sampler, parse
+
+PUBLIC = archive.ROOT / "web"
+DEMOS = {
+    "walk": ("前进 0.50 m/s", 0.5, 300, True),
+    "stand": ("原地站立", 0.0, 150, True),
+    "drop": ("全部撤力", 0.0, 50, False),
+}
+
+
+def ids():
+    return [key for key in archive.directory_ids() if "-walk-" in key]
+
+
+def catalog():
+    result = []
+    for key in ids():
+        try:
+            info = archive.manifest(key)
+            p = info["parameters"]
+            label = "全部撤力" if p["passive"] else f"前向 {p['speed']:g} m/s"
+            if p["yaw"] or p["lateral"]:
+                label += f" · 侧向 {p['lateral']:g} m/s · 转向 {p['yaw']:g} rad/s"
+            label += f" · {p['seconds']:g} s"
+            if "trace_version" not in info.get("protocol", {}):
+                label += " · 旧版"
+        except (OSError, ValueError, TypeError, KeyError, OverflowError):
+            label = "无法读取清单"
+        result.append({"key": key, "label": label})
+    return result
+
+
+def from_archive(key):
+    if key == "latest":
+        options = ids()
+        if not options:
+            raise ValueError("还没有步态归档，请先执行 ./sim record walk")
+        key = options[0]
+    if not archive.RUN_ID.fullmatch(key) or "-walk-" not in key:
+        raise ValueError("回放只接受 walk 记录，请用 ./sim records 核对编号")
+    info = archive.read(key)
+    path = archive.STORE / key / "trace.csv"
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        data = parse(f, geometry.joint_names())
+    if data.version > 1:
+        hashes = info["environment"]["assets_sha256"]
+        for name in ("scene_29dof.xml", "g1_29dof.xml"):
+            if hashes[name] != archive.digest(geometry.ASSETS / name):
+                raise ValueError("归档与本机的 G1 模型版本不一致，无法还原三维姿态")
+        if (
+            not isinstance(info.get("protocol"), dict)
+            or info["protocol"].get("trace_version") != data.version
+        ):
+            raise ValueError("清单与 CSV 的采样版本不一致")
+    return data, key
+
+
+@lru_cache(maxsize=len(DEMOS))
+def demo(key):
+    """无归档也能学习。教学样例用独立实例现场采集，不写入历史。"""
+    from .robot import Robot
+
+    label, speed, count, active = DEMOS[key]
+    robot = Robot()
+    sampler = Sampler(robot)
+    stream = io.StringIO()
+    writer = csv.writer(stream)
+    writer.writerow(sampler.header)
+    for _ in range(count):
+        robot.step((speed, 0, 0), active=active)
+        writer.writerow(sampler.sample(active=active))
+    stream.seek(0)
+    return parse(stream, robot.names), "教学样例 · " + label
+
+
+def payload(data, title, *, at=None, joint="left_knee_joint"):
+    return {
+        "title": title,
+        "version": data.version,
+        "names": data.names,
+        "frames": data.frames,
+        "index": data.locate(at),
+        "joint": data.names.index(joint),
+        "limit": CONTACT_N,
+        "poses": geometry.poses(data.frames) if data.version > 1 else None,
+    }
+
+
+def for_web(key):
+    # HTTP 入口仅接受固定教学样例或校验过的本地编号，绝不将 URL 解释为文件名。
+    data, title = demo(key) if key in DEMOS else from_archive(key)
+    return payload(data, title)
+
+
+def encode(data):
+    return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).replace(
+        "<", "\\u003c"
+    )
+
+
+def page(content=None):
+    html = (PUBLIC / "replay.html").read_text()
+    if content is None:
+        return html.replace("<!--OFFLINE-->", "")
+    css = (PUBLIC / "replay.css").read_text()
+    html = html.replace('<link rel="stylesheet" href="/replay.css" />', f"<style>{css}</style>")
+    for script in ("pose", "replay"):
+        code = (PUBLIC / f"{script}.js").read_text()
+        html = html.replace(f'<script src="/{script}.js"></script>', f"<script>{code}</script>")
+    html = html.replace('<a href="/">返回实验台</a>', "<span>离线回放</span>")
+    model = geometry.meshes() if content["poses"] else None
+    return html.replace(
+        "<!--OFFLINE-->",
+        f'<script type="application/json" id="record">{encode(content)}</script>'
+        f'<script type="application/json" id="model">{encode(model)}</script>',
+    )
+
+
+def summary(data, title, index, joint=None):
+    f = data.frames[index]
+    x, y, z = f["position"]
+    print(f"{title}   v{data.version}   第 {index + 1} / {len(data.frames)} 帧   {f['t']:.2f} s")
+    print(f"骨盆位置 (m)  X {x:.6f}   Y {y:.6f}   Z {z:.6f}")
+    if data.version > 1:
+        print("基座四元数 wxyz   " + "  ".join(f"{v:.7f}" for v in f["quat"]))
+        left, right = f["feet"]
+        print(f"足底法向力   左 {left:.2f} N   右 {right:.2f} N   接触判据 > {CONTACT_N:g} N")
+        print("关节                           实测 rad    目标 rad   电机力矩 N·m")
+    else:
+        print("旧版 CSV 没有基座朝向、目标角、力矩与足底接触，仅展示原始数据。")
+        print("关节                           实测 rad")
+    for i, name in enumerate(data.names):
+        if joint and name != joint:
+            continue
+        line = f"{name:<28} {f['q'][i]:10.6f}"
+        if data.version > 1:
+            target = f"{f['target'][i]:10.6f}" if f["active"] else "      关闭"
+            line += f"  {target}  {f['effort'][i]:10.5f}"
+        print(line)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, prog="./sim replay")
+    parser.add_argument(
+        "source", nargs="?", default="latest", help="最近的 walk、完整编号或 CSV 路径"
+    )
+    location = parser.add_mutually_exclusive_group()
+    location.add_argument(
+        "--at", type=float, help="选择最接近的采样时刻，默认第 1 秒或短记录的末帧"
+    )
+    location.add_argument("--last", action="store_true", help="定位到末帧")
+    parser.add_argument("--joint", help="按模型名称选择关节，如 left_knee_joint")
+    parser.add_argument("--html", type=Path, help="保存可离线旋转、拖动的回放页面")
+    args = parser.parse_args()
+    try:
+        if args.source.lower().endswith(".csv"):
+            path = Path(args.source)
+            with path.open(newline="", encoding="utf-8-sig") as f:
+                data = parse(f, geometry.joint_names())
+            title = path.name
+        else:
+            data, title = from_archive(args.source)
+        at = data.frames[-1]["t"] if args.last else args.at
+        if args.joint and args.joint not in data.names:
+            raise ValueError("关节名无效，去掉 --joint 可查看全部 29 个名称")
+        summary(data, title, data.locate(at), args.joint)
+        if args.html:
+            if args.html.exists():
+                raise ValueError("输出文件已存在，请换一个文件名")
+            content = payload(data, title, at=at, joint=args.joint or "left_knee_joint")
+            html = page(content)
+            args.html.parent.mkdir(exist_ok=True, parents=True)
+            with args.html.open("x", encoding="utf8") as stream:
+                stream.write(html)
+            print(f"已保存离线回放 {args.html}")
+    except (OSError, KeyError, ValueError, TypeError, OverflowError) as exc:
+        parser.exit(1, f"无法回放。{exc}\n")
+
+
+if __name__ == "__main__":
+    main()
