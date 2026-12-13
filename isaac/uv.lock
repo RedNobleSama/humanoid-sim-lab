@@ -520,9 +520,11 @@ name = "g1-isaac-cpu"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "isaaclab" },
+    { name = "isaaclab", extra = ["ovphysx"] },
     { name = "omniverseclient" },
     { name = "onnxruntime" },
+    { name = "ovphysx" },
+    { name = "ovstage" },
     { name = "pyyaml" },
     { name = "torch" },
     { name = "torchvision" },
@@ -530,9 +532,11 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "isaaclab", specifier = "==3.0.0" },
+    { name = "isaaclab", extras = ["ovphysx"], specifier = "==3.0.0" },
     { name = "omniverseclient", specifier = "==2.74.0", index = "https://pypi.nvidia.com/" },
     { name = "onnxruntime", specifier = "==1.32.0" },
+    { name = "ovphysx", specifier = "==0.6.4.72118723", index = "https://pypi.nvidia.com/" },
+    { name = "ovstage", specifier = "==0.2.1.385922", index = "https://pypi.nvidia.com/" },
     { name = "pyyaml", specifier = ">=6,<7" },
     { name = "torch", specifier = "==2.11.0+cpu", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torchvision", specifier = "==0.26.0+cpu", index = "https://download.pytorch.org/whl/cpu" },
@@ -843,6 +847,12 @@ dependencies = [
 ]
 wheels = [
     { url = "https://pypi.tuna.tsinghua.edu.cn/packages/98/d1/cf877730ae8e951ac397f238c8d3f909d87b11397de5cad091892611cedf/isaaclab-3.0.0-py3-none-any.whl", hash = "sha256:625f752c7dd912eb8efade85daeb7a8119d620266852380d17d8f9e701b80bca", size = 12395885, upload-time = "2026-10-19T20:15:01.692Z" },
+]
+
+[package.optional-dependencies]
+ovphysx = [
+    { name = "ovphysx" },
+    { name = "ovstage" },
 ]
 
 [[package]]
@@ -1359,12 +1369,33 @@ wheels = [
 ]
 
 [[package]]
-name = "packaging"
-version = "26.4"
-source = { registry = "https://pypi.tuna.tsinghua.edu.cn/simple" }
-sdist = { url = "https://pypi.tuna.tsinghua.edu.cn/packages/c3/75/ffb1dc0ed12352139fb4ca0e3fde4325a23e3d0f3f40efe89717bc4f557b/packaging-26.4.tar.gz", hash = "sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a", size = 355877, upload-time = "2026-11-23T21:44:11.152Z" }
+name = "ovphysx"
+version = "0.6.4.72118723"
+source = { registry = "https://pypi.nvidia.com/" }
+dependencies = [
+    { name = "ovstage" },
+    { name = "packaging" },
+    { name = "warp-lang" },
+]
 wheels = [
-    { url = "https://pypi.tuna.tsinghua.edu.cn/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl", hash = "sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2", size = 140049, upload-time = "2026-11-23T21:44:09.531Z" },
+    { url = "https://pypi.nvidia.com/ovphysx/ovphysx-0.6.4.72118723-py3-none-manylinux_2_35_x86_64.whl", hash = "sha256:8276824ef74bd79ae231804850a9dcaf218967c6dd92bc31f4d1bc1c1e0d4643" },
+]
+
+[[package]]
+name = "ovstage"
+version = "0.2.1.385922"
+source = { registry = "https://pypi.nvidia.com/" }
+wheels = [
+    { url = "https://pypi.nvidia.com/ovstage/ovstage-0.2.1.385922-py3-none-manylinux_2_35_x86_64.whl", hash = "sha256:19b5549260f6088678ec5ff914517fd18a5629319bbb531401fff8ebf3fe5c5d" },
+]
+
+[[package]]
+name = "packaging"
+version = "23.2"
+source = { registry = "https://pypi.tuna.tsinghua.edu.cn/simple" }
+sdist = { url = "https://pypi.tuna.tsinghua.edu.cn/packages/fb/2b/9b9c33ffed44ee921d0967086d653047286054117d584f1b1a7c22ceaf7b/packaging-23.2.tar.gz", hash = "sha256:048fb0e9405036518eaaf48a55953c750c11e1a1b68e0dd1a9d62ed0c092cfc5", size = 146714, upload-time = "2023-10-01T13:50:05.279Z" }
+wheels = [
+    { url = "https://pypi.tuna.tsinghua.edu.cn/packages/ec/1a/610693ac4ee14fcdf2d9bf3c493370e4f2ef7ae2e19217d7a237ff42367d/packaging-23.2-py3-none-any.whl", hash = "sha256:8c491190033a9af7e1d931d0b5dacc2ef47509b34dd0de67ed209b5203fc88c7", size = 53011, upload-time = "2023-10-01T13:50:03.745Z" },
 ]
 
 [[package]]

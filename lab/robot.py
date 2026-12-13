@@ -37,11 +37,14 @@ class Robot:
         p, m, d = self.policy, self.model, self.data
         self.cmd = p.command(command)
         if active:
-            target = p.infer(d, self.cmd)
+            # qpos 前 7 个数为基座位置与四元数，qvel 前 6 个为线速度与角速度。
+            target = p.infer(
+                d.qvel[3:6], -d.body("pelvis").xmat[6:9], self.cmd, d.qpos[7:], d.qvel[6:]
+            )
         for _ in range(self.substeps):
             # 模拟器内的位置 PD 控制。MuJoCo 还会按 XML 设置限制各电机力矩。
             if active:
-                d.ctrl[:] = p.kp * (target - d.qpos[7:]) - p.kd * d.qvel[6:]
+                d.ctrl[:] = p.torque(target, d.qpos[7:], d.qvel[6:])
             else:
                 d.ctrl[:] = 0
             mj.mj_step(m, d)

@@ -83,8 +83,8 @@ class Bridge:
     def read(self):
         while True:
             try:
-                self.last_cmd = tuple(json.loads(self.sock.recv(1024)))
-                self.received = time.monotonic()
+                self.received, cmd = json.loads(self.sock.recv(1024))
+                self.last_cmd = tuple(cmd)
             except BlockingIOError:
                 break
         return self.last_cmd if time.monotonic() - self.received < TIMEOUT else STOP

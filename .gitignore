@@ -17,3 +17,11 @@ logs/
 *.mp4
 *.mjb
 .DS_Store
+*.csv
+*.npz
+*.ckpt
+*.safetensors
+*.mcap
+*.db3
+core
+core.*

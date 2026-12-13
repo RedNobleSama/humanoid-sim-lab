@@ -3,6 +3,7 @@
 import json
 import math
 import socket
+import time
 
 import rclpy
 from builtin_interfaces.msg import Time
@@ -39,7 +40,9 @@ class G1Bridge(Node):
             self.get_logger().warn("Ignoring non-finite /cmd_vel")
             return
         try:
-            self.sock.sendto(json.dumps(cmd).encode(), "/bus/command")
+            # Linux 本机容器和宿主共享单调时钟。暂停期间排队的旧指令也会过期。
+            packet = json.dumps([time.monotonic(), cmd]).encode()
+            self.sock.sendto(packet, "/bus/command")
         except (BlockingIOError, ConnectionRefusedError, FileNotFoundError):
             pass
 

@@ -1,11 +1,13 @@
 [project]
 name = "g1-isaac-cpu"
 version = "0.1.0"
-description = "Small Isaac Lab 3 Newton experiments on Linux x86-64"
+description = "Small Isaac Lab 3 PhysX and Newton experiments on Linux x86-64"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "isaaclab==3.0.0",
+    "isaaclab[ovphysx]==3.0.0",
     "omniverseclient==2.74.0",
+    "ovphysx==0.6.4.72118723",
+    "ovstage==0.2.1.385922",
     "onnxruntime==1.32.0",
     "pyyaml>=6,<7",
     "torch==2.11.0+cpu",
@@ -25,6 +27,8 @@ explicit = true
 torch = { index = "pytorch-cpu" }
 torchvision = { index = "pytorch-cpu" }
 omniverseclient = { index = "nvidia" }
+ovphysx = { index = "nvidia" }
+ovstage = { index = "nvidia" }
 
 [[tool.uv.index]]
 name = "nvidia"

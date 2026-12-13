@@ -54,14 +54,18 @@ class VelocityPolicy:
             raise ValueError("速度指令必须包含 3 个有限数值")
         return np.clip(v, self.bounds[:, 0], self.bounds[:, 1])
 
-    def infer(self, data, velocity):
-        # qpos 前 7 个数为基座位置与四元数，qvel 前 6 个为线速度与角速度。
+    def torque(self, target, q, dq):
+        """仿真关节 PD。力矩上限由各仿真后端按照 G1 XML 施加。"""
+        return self.kp * (target - q) - self.kd * dq
+
+    def infer(self, angular, gravity, velocity, q, dq):
+        # angular 和 gravity 位于机身系。两种仿真器都先把关节转换到电机顺序。
         obs = {
-            "base_ang_vel": data.qvel[3:6],
-            "projected_gravity": -data.body("pelvis").xmat[6:9],
+            "base_ang_vel": angular,
+            "projected_gravity": gravity,
             "velocity_commands": velocity,
-            "joint_pos_rel": data.qpos[7 + self.ids] - self.rest,
-            "joint_vel_rel": data.qvel[6 + self.ids],
+            "joint_pos_rel": q[self.ids] - self.rest,
+            "joint_vel_rel": dq[self.ids],
             "last_action": self.action,
         }
         # 每种观测先拼 5 帧，再按 YAML 中的顺序拼成 480 维输入。

@@ -11,7 +11,8 @@ def aim(camera, robot, azimuth=125, elevation=-12, distance=2.08):
     camera.azimuth = azimuth
     camera.elevation = elevation
     camera.distance = distance
-    camera.lookat[:] = [*robot.data.qpos[:2], 0.69]
+    height = max(0.32, min(0.69, robot.data.qpos[2] * 0.70 + 0.17))
+    camera.lookat[:] = [*robot.data.qpos[:2], height]
 
 
 class Camera:

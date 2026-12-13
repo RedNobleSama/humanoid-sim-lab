@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>G1 运动实验室</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <div class="brand">
+          <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+            <rect width="36" height="36" rx="9" fill="#173732" />
+            <g
+              fill="none"
+              stroke="#b7f4cc"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M8 12h9l5 6 6-1M16 13l-3 8 6 2 2 6M13 21l-3 7H6" />
+              <circle cx="20" cy="7.5" r="2.5" />
+            </g>
+          </svg>
+          <h1>G1 运动实验室</h1>
+        </div>
+        <span class="stack">MuJoCo <b>·</b> 29 轴</span>
+        <div class="tools">
+          <span id="link" class="status" role="status">连接中</span>
+          <button id="guide" class="soft">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14" />
+            </svg>
+            学习指南
+          </button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section class="workspace">
+        <article class="stage" aria-label="机器人仿真画面">
+          <div class="picture">
+            <img id="scene" alt="MuJoCo 中的宇树 G1 实时仿真" />
+            <div class="readout">
+              <span id="runState">正在载入</span><span id="time">0.00 s</span>
+            </div>
+            <label class="view">
+              <svg viewBox="0 0 24 24">
+                <path d="M3 7h4l2-3h6l2 3h4v13H3z" />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
+              <select aria-label="相机视角" id="view">
+                <option value="angle">斜前方</option>
+                <option value="side">侧面</option>
+                <option value="front">正面</option>
+                <option value="above">俯视</option>
+              </select>
+            </label>
+            <div id="warning" hidden></div>
+          </div>
+          <div class="transport">
+            <button id="pause" aria-label="暂停仿真">
+              <svg viewBox="0 0 24 24"><path id="playIcon" d="M8 5v14M16 5v14" /></svg
+              ><span id="playText">暂停</span>
+            </button>
+            <button id="step" title="暂停并前进 0.02 秒">
+              <svg viewBox="0 0 24 24"><path d="m5 5 10 7-10 7ZM19 5v14" /></svg>单步
+            </button>
+            <button id="reset">
+              <svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" /></svg>重置
+            </button>
+            <label class="rate"
+              ><span>仿真倍率</span
+              ><select aria-label="仿真倍率" id="rate">
+                <option value="0.25">0.25×</option>
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+              </select></label
+            >
+          </div>
+        </article>
+        <article class="panel feedback">
+          <div class="metrics">
+            <div>
+              前向速度<strong><span id="vx">–</span> <small>m/s</small></strong>
+            </div>
+            <div>
+              X 轴位移<strong><span id="x">–</span> <small>m</small></strong>
+            </div>
+            <div>
+              骨盆高度<strong><span id="z">–</span> <small>m</small></strong>
+            </div>
+          </div>
+          <div class="chartTop">
+            <h2>膝关节角度 <small>rad</small></h2>
+            <div class="legend"><span>左膝</span><span>右膝</span></div>
+          </div>
+          <canvas id="plot" aria-label="最近六秒左右膝关节角度曲线"></canvas>
+        </article>
+      </section>
+      <aside>
+        <article class="panel control">
+          <div class="sectionHead">
+            <h2>运动控制</h2>
+            <span class="source" id="source">本地策略</span>
+          </div>
+          <div class="presets">
+            <button data-v="0,0,0" class="selected">站立</button>
+            <button data-v="0.5,0,0">前进</button>
+            <button data-v="-0.35,0,0">后退</button>
+            <button data-v="0.45,0,0.2">左转</button>
+          </div>
+          <div class="sliders">
+            <label for="speed">前进速度<output id="speedVal">0.00</output><small>m/s</small></label>
+            <input id="speed" type="range" min="-0.50" max="1" value="0" step="0.05" />
+            <label for="side">侧向速度<output id="sideVal">0.00</output><small>m/s</small></label>
+            <input id="side" type="range" min="-0.30" max="0.30" value="0" step="0.05" />
+            <label for="turn"
+              >转向角速度<output id="turnVal">0.00</output><small>rad/s</small></label
+            >
+            <input id="turn" type="range" min="-0.20" max="0.20" value="0" step="0.05" />
+          </div>
+          <p class="note" id="note">向前、向左和向左转均为正值。按 X 站定，空格暂停。</p>
+        </article>
+        <article class="panel lesson">
+          <div class="sectionHead">
+            <span class="lessonTag" id="number">实验 01 / 02</span>
+            <div class="arrows">
+              <button id="prev" aria-label="上一个实验">
+                <svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg>
+              </button>
+              <button id="next" aria-label="下一个实验">
+                <svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+            </div>
+          </div>
+          <h2 id="lessonTitle">走 6 秒，能走出 3 米吗？</h2>
+          <p id="lessonText">
+            让 G1 从静止开始，以 0.50 m/s
+            的目标速度前进。观察左右膝的交替弯曲，对比目标距离和实际位移。
+          </p>
+          <progress max="1" value="0" id="progress" aria-label="实验进度" hidden></progress>
+          <button class="primary" id="trial">
+            <span id="trialText">开始实验</span
+            ><svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7" /></svg>
+          </button>
+        </article>
+        <p class="footnote">
+          策略推理 50 Hz <span>·</span> 物理仿真 500 Hz <span>·</span> 仅限仿真
+        </p>
+      </aside>
+    </main>
+    <dialog id="help">
+      <form method="dialog"><button aria-label="关闭指南">×</button></form>
+      <h2>从站立到自己训练</h2>
+      <ol>
+        <li>
+          <b>看步态</b>
+          <p>
+            开始第一个实验。画面会在 6 秒时暂停。记录 X 轴位移，试着解释它为什么小于 3
+            米。用角度曲线找到左膝和右膝交替弯曲的时刻。
+          </p>
+        </li>
+        <li>
+          <b>分清站立与暂停</b>
+          <p>
+            按 X 让控制器维持平衡，空格冻结物理时间。单步让时间前进 20
+            毫秒。切到第二个实验，观察失去控制后骨盆高度的变化。
+          </p>
+        </li>
+        <li>
+          <b>用键盘改变指令</b>
+          <p>
+            W / S 前进和后退，A / D 侧移，Q / E 左右转弯，R
+            重置。方向键可微调当前滑块。指令持续生效，直到发送新指令。
+          </p>
+        </li>
+        <li>
+          <b>在项目目录继续</b>
+          <p>
+            <code>./sim ros</code> 用 ROS 2 接管速度。<code>./sim compare</code>
+            将同一个预训练策略放到两套环境里。<code>./sim train cartpole 10</code> 体验 PPO 更新。
+          </p>
+        </li>
+      </ol>
+      <p>
+        查看<a
+          href="https://github.com/RedNobleSama/humanoid-sim-lab/blob/main/docs/lessons.md"
+          target="_blank"
+          rel="noopener noreferrer"
+          >分步教程与练习答案</a
+        >，离线版在 <code>docs/lessons.md</code>。前台用 Ctrl+C 退出，后台用
+        <code>./sim stop</code> 停止。
+      </p>
+    </dialog>
+  </body>
+</html>

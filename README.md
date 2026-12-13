@@ -1,34 +1,51 @@
 # G1 人形机器人实验室
 
-用宇树 G1 学习运动控制、物理仿真和强化学习。所有指令只发给模拟器，不连接真机。
+让宇树 G1 在本地走 6 秒，读出关节角度，再用同一份策略比较 MuJoCo 和 PhysX。网页、控制器和仿真都运行在本机，项目不连接真机。
 
-在 Linux x86-64 上安装 [uv](https://docs.astral.sh/uv/)，然后在仓库根目录运行
+**第一次使用** · [分步教程与练习答案](docs/lessons.md) · [第一段可以修改的 Python](examples/first_walk.py) · [完整 Isaac Sim 的硬件与安装](docs/isaac-sim.md)
+
+## 从这里开始
+
+面向 Linux x86-64。需要 Git、[uv](https://docs.astral.sh/uv/) 和能访问 GitHub 的网络。网页和视频用 EGL，原生窗口用 GLFW，导出 MP4 还需要 FFmpeg 与 libx264。首次安装由 uv 准备 Python 3.12。
 
 ```bash
+git clone https://github.com/RedNobleSama/humanoid-sim-lab.git
+cd humanoid-sim-lab
 ./sim setup
 ./sim check
-./sim view
+./sim start
 ```
 
-在窗口内用 W/S 前进或后退，A/D 侧移，Q/E 转弯，X 站定，R 重置。鼠标左键旋转，滚轮缩放。没有显示器时可以直接运行 `./sim walk --speed 0.5`。
+已经装好时，在项目根目录运行 `./sim start` 即可。打开 [本机实验台](http://127.0.0.1:8929/)，点 **开始实验**。6 秒后它自动暂停。看看实际位移，再点实验卡片的右箭头，观察撤去电机力矩后发生的变化。
 
-## 第一个实验
+- 键盘用 W / S 前后移动，A / D 侧移，Q / E 转弯，X 站定，空格暂停，R 重置。运动指令持续生效，按一次即可。
+- 用 Ctrl+C 退出前台服务。支持用户级 systemd 时可用 `./sim serve` 临时后台运行，用 `./sim stop` 停止。不会设置开机启动。
+- 没有图形会话也能执行 `./sim lesson`。若要自由旋转视角，执行 `./sim view` 打开 MuJoCo 原生窗口。
+- `./sim doctor` 检查本机依赖，`./sim help` 列出命令。每个服务只监听回环地址。多个标签页共享一台仿真机器人。
 
-```bash
-./sim walk --speed 0 --seconds 2
-./sim walk --passive --seconds 2
-./sim walk --speed 0.5 --seconds 6 --csv runs/walk.csv
-```
+## 一次只学一件事
 
-对比前两次的最低骨盆高度，再看第三次结果。第一条命令让策略主动保持平衡，第二条撤去全部电机力矩。最后一次的目标速度乘以时间等于 3 米，实际位移还受起步过程、摆动与跟踪误差影响。
+| 想弄懂的问题 | 首次准备 | 每次运行 |
+| --- | --- | --- |
+| 速度指令如何变成实际位移 | `./sim setup` | `./sim lesson` |
+| 去掉关节力矩会发生什么 | 同上 | `./sim walk --passive --seconds 1` |
+| 如何从 ROS 2 发送命令、读回里程计 | Docker 与 `./sim setup-ros` | `./sim ros-check` 或 `./sim ros` |
+| 同一策略放进另一套物理引擎会怎样 | `./sim setup-lab` | `./sim compare` |
+| 如何从零更新一个策略 | 同上 | `./sim train cartpole 150` 与 `./sim tensorboard` |
+| 如何验证 G1 的 PPO 训练流程 | 同上 | `./sim train g1 3` |
 
-## 可选环境
+本仓库的 ROS 2 Jazzy 在隔离容器内使用本地通信。Isaac Lab 3.0.0 在单独的 CPU 虚拟环境中提供 Newton / MJWarp 和独立的 OVPhysX。它们可在没有 NVIDIA GPU 的机器上进行这些小实验。完整 Isaac Sim 6.2 的 Kit、RTX 渲染和传感器工作流需要[兼容硬件](https://docs.isaacsim.omniverse.nvidia.com/latest/installation/requirements.html)。
 
-- `./sim setup-ros` 下载固定摘要的 ROS 2 Jazzy 官方镜像。执行 `./sim ros-check` 验证双向通信，需要 Docker。
-- `./sim setup-lab` 单独安装 Isaac Lab 3、Newton 和 CPU 版 PyTorch。执行 `./sim train g1 3` 或 `./sim train cartpole 10`，首次运行需要联网加载 NVIDIA 资产。用 `./sim tensorboard` 查看训练曲线。
-- 内置训练任务与行走演示是两组独立实验。Isaac Lab 默认 G1 任务为 37 维动作，演示策略为 29 维动作，不能直接互换权重。少量迭代只验证训练流程。
-- [Isaac Sim](https://docs.isaacsim.omniverse.nvidia.com/latest/installation/requirements.html) 有独立的 RTX 硬件要求。CPU 训练通过 [Isaac Lab 3](https://isaac-sim.github.io/IsaacLab/v3.0.0/source/isaaclab/installation.html) 的 Newton 后端运行。
+## 实验边界
 
-## 资源来源
+网页行走使用宇树公开的 **29 轴预训练策略**。`./sim compare` 将它分别接到 MuJoCo 与 Isaac Lab 的物理反馈上。以 0.5 m/s 走 6 秒的一次参考运行中，MuJoCo 与独立 PhysX 的末端 X 分别为 2.761 m 和 2.722 m，Y 分别为 −0.166 m 和 +0.140 m。只比较前进距离会漏掉横向偏差。不同机器和软件版本的浮点结果可能变化。
 
-[宇树 G1 模型](https://github.com/unitreerobotics/unitree_mujoco/tree/1eb6642e3f3fdfb7fb13a9794fd6a2dd93ea0e7d/unitree_robots/g1) 来自 unitree_mujoco（BSD-3-Clause）。[速度策略及配置](https://github.com/unitreerobotics/unitree_rl_lab/tree/4960b84732b0c2ec593dccbfe963fda1bcd7b1e3/deploy/robots/g1_29dof/config/policy/velocity/v0) 来自 unitree_rl_lab（仓库使用 Apache-2.0）。资源按提交号和 SHA-256 校验，下载到 `.local/unitree/`，许可证一并保存。依赖环境、权重、日志和个人实验输出不入库。
+内置训练任务 `Isaac-Velocity-Flat-G1` 接收 123 维观测，输出 37 个动作。网页策略接收 480 维观测，输出 29 个动作。训练所得检查点不能直接替换网页的 ONNX，3 轮训练只用于验证流程。
+
+## 代码与资源
+
+- [控制循环](lab/robot.py) 从状态得到观测，调用[速度策略](lab/policy.py)，每次推理之间做 10 次物理计算。[网页服务](lab/web.py) 负责收发图像、动作和读数。
+- [ROS 2 节点](ros2/bridge.py) 与[宿主侧桥接](lab/ros.py) 传输速度与传感器数据。[跨仿真脚本](isaac/compare.py) 按名称对齐两套关节。
+- [G1 模型](https://github.com/unitreerobotics/unitree_mujoco/tree/1eb6642e3f3fdfb7fb13a9794fd6a2dd93ea0e7d/unitree_robots/g1) 来自 unitree_mujoco（BSD-3-Clause）。[速度策略与配置](https://github.com/unitreerobotics/unitree_rl_lab/tree/4960b84732b0c2ec593dccbfe963fda1bcd7b1e3/deploy/robots/g1_29dof/config/policy/velocity/v0) 来自 unitree_rl_lab（仓库为 Apache-2.0）。下载脚本按[提交号和 SHA-256](scripts/assets.lock.json) 校验，许可证随资源保存在 `.local/unitree/`。
+- [Isaac Lab](https://isaac-sim.github.io/IsaacLab/v3.0.0/source/isaaclab/installation.html) 示例使用 NVIDIA 官方 6.2 资产源内的 G1、倒立摆和地面。`./sim setup-lab` 按[校验清单](isaac/assets.lock.json) 下载到 `.local/isaac-assets/`。第三方资产各自遵循上游的使用条款。
+- Git 只跟踪代码、文档、配置与锁文件。虚拟环境、模型、权重、训练日志、CSV、录像等留在本机。

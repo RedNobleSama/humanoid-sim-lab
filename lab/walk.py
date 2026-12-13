@@ -3,8 +3,10 @@
 import argparse
 import csv
 import math
+import os
+import threading
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from queue import Empty, SimpleQueue
 
@@ -72,9 +74,28 @@ def experiment(args):
             raise SystemExit("检测到跌倒，试试减小目标速度。")
 
 
-def viewer(args):
+@contextmanager
+def passive_view(robot, keys):
+    """在解释器回收 GLFW 前等待 MuJoCo 的图形线程销毁渲染上下文。"""
+    if not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+        raise SystemExit("本终端没有图形会话。可用 ./sim start --no-open 或 ./sim walk。")
     import mujoco.viewer
 
+    before = set(threading.enumerate())
+    window = mujoco.viewer.launch_passive(
+        robot.model, robot.data, key_callback=keys.put, show_left_ui=False, show_right_ui=False
+    )
+    # MuJoCo 3.12 的 Handle.close 只请求退出，Python 仍可能先执行 glfw.terminate。
+    workers = [t for t in threading.enumerate() if t not in before and t.daemon]
+    try:
+        yield window
+    finally:
+        window.close()
+        for thread in workers:
+            thread.join()
+
+
+def viewer(args):
     robot = Robot()
     keys = SimpleQueue()
     velocity = robot.policy.command((args.speed, args.lateral, args.yaw))
@@ -88,10 +109,9 @@ def viewer(args):
         "E": (0.4, 0, -0.2),
         "X": STOP,
     }
-    with mujoco.viewer.launch_passive(
-        robot.model, robot.data, key_callback=keys.put, show_left_ui=False, show_right_ui=False
-    ) as window:
-        aim(window.cam, robot)
+    with passive_view(robot, keys) as window:
+        with window.lock():
+            aim(window.cam, robot)
         next_tick = time.monotonic()
         while window.is_running():
             try:
