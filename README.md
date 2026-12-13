@@ -71,6 +71,7 @@ cd humanoid-sim-lab
 | 如何从 ROS 2 发送命令、读回里程计 | Docker 与 `./sim setup-ros` | `./sim ros-check` 或 `./sim ros` |
 | 如何用里程计反馈走到 2 米处 | Docker 与 `./sim setup-ros` | `./sim ros-goal --html runs/goal.html`、`./sim ros-goal --check-loss` |
 | 同一策略放进另一套物理引擎会怎样 | `./sim setup-lab` | `./sim compare --html runs/paths.html` |
+| 改动后怎么检查步态有没有退化 | 同上 | `./sim regress --backend both`，查看[跨仿真报告](http://127.0.0.1:8929/regress) |
 | 如何从零更新一个策略 | 同上 | `./sim train cartpole 150` 与 `./sim tensorboard` |
 | 如何验证 G1 的 PPO 训练流程 | 同上 | `./sim train g1 3` |
 
