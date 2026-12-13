@@ -39,6 +39,16 @@ cd humanoid-sim-lab
 
 两份 HTML 都可以离线打开。实验数据和导出的手册保存在本机，重复导出时换一个新文件名。
 
+## 保存一次可复测的实验
+
+```bash
+./sim record walk --speed 0.5 --seconds 6
+./sim records
+./sim repeat latest
+```
+
+第一条会在 `runs/experiments/` 创建带编号的记录，保存参数、Git 状态、模型摘要、依赖版本和 CSV。复测会创建新记录并显示差值，原记录保持不变。也可以运行 `./sim record study` 或 `./sim record compare --backend physx`。完整说明见[开发记录](docs/development.md)。
+
 ## 一次只学一件事
 
 | 想弄懂的问题 | 首次准备 | 每次运行 |

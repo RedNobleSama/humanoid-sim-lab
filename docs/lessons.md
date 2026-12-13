@@ -107,6 +107,16 @@
 
 CSV 每秒记录 50 行，6 秒共 300 行。`cmd_vx` 是目标，`body_vx` 是机身前向实测，`world_x` 与 `world_y` 是世界坐标，`height_m` 是骨盆高度。余下的关节角均以弧度记录。视频每秒 25 帧。文件已存在时换一个名字，程序会保留上次的结果。
 
+### 记录并复测自己的参数
+
+```bash
+./sim record walk --speed 0.25 --seconds 6
+./sim records
+./sim repeat latest
+```
+
+最后一条会用同样的参数重新计算并打印每个指标的差值。观察 `x_m` 和 `min_z_m`，再查看两次运行的 CSV 是否一致。用终端里打印的完整编号，可以在几天后复测这一组。打开 `runs/experiments/` 中对应编号的 `manifest.json`，看看当前策略和 Git 提交是否与上次相同。它不会自动切换代码版本。
+
 <a id="lesson-4"></a>
 
 ## 第四课 · 让 ROS 2 发指令并读回数据
