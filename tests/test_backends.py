@@ -3,10 +3,39 @@
 import csv
 import io
 import json
+import sys
+from contextlib import contextmanager
+from types import SimpleNamespace
 
 import pytest
 
 from lab import backends, geometry, replay, trace
+
+
+@pytest.mark.parametrize("backend", ["physx", "newton"])
+def test_backend_compiles_first_step_before_caller_starts_timing(monkeypatch, backend):
+    # 使用实际 G1 步态循环作为替身，验证在把驱动交给 ROS 或网页前已经读过一帧并复位。
+    calls = []
+
+    @contextmanager
+    def open_drive(robot, name):
+        assert name == backend
+        sample = robot.state
+
+        def read():
+            calls.append(robot.ticks)
+            return sample()
+
+        monkeypatch.setattr(robot, "state", read)
+        yield robot
+
+    monkeypatch.setitem(sys.modules, "isaac.drive", SimpleNamespace(open_drive=open_drive))
+    with backends.simulation(backend) as drive:
+        assert calls == [1]
+        assert drive.ticks == 0 and drive.state()["time"] == 0
+        assert drive.policy.observation is None and not any(drive.policy.action)
+        drive.step((0.5, 0, 0))
+        assert drive.state()["time"] == 0.02
 
 
 def samples(backend="physx"):

@@ -3,7 +3,7 @@
 from contextlib import contextmanager
 
 from . import trained
-from .robot import Robot
+from .robot import STOP, Robot
 
 
 def options(parser):
@@ -22,7 +22,12 @@ def simulation(backend, model_file=None):
     if backend == "mujoco":
         yield reference
         return
+    print(f"正在准备 {backend} 物理环境。首次启动需要编译，完成后才开始计时。", flush=True)
     from isaac.drive import open_drive
 
     with open_drive(reference, backend) as drive:
+        # 第一次步进和读取状态可能触发 Warp 即时编译。此时还没有 ROS 2 客户端等待里程计。
+        drive.step(STOP)
+        drive.state()
+        drive.reset()
         yield drive
