@@ -13,6 +13,7 @@
 | [第七课 · 接上 29 轴 G1](#lesson-7) | 15 分钟 | 把 480 维输入拆开，解释左膝的动作、目标角和实测角 |
 | [第八课 · 让学生策略独立行走](#lesson-8) | 20 分钟 | 解释动作预测误差、导出误差和实际步态之间的差别 |
 | [第九课 · 寻找失败条件](#lesson-9) | 15 分钟 | 分辨走偏、未达目标和跌倒，按种子复测 |
+| [第十课 · 切换物理后端](#lesson-10) | 15 分钟 | 复用同一 ROS 2 控制器，辨别传感器测量、估算与未采集的数据 |
 
 首次安装与下载时间另计。若刚克隆项目，先按 [README](../README.md) 运行 `./sim setup` 和 `./sim check`。用 `./sim doctor` 查看还有哪些组件需要准备。
 
@@ -327,7 +328,7 @@ CSV 每秒记录 50 行，6 秒共 300 行。`cmd_vx` 是目标，`body_vx` 是�
 ./sim start --policy student --port 8932
 ```
 
-打开[学生实验台](http://127.0.0.1:8932/)，确认标题为「G1 学生策略」，再点「开始实验」。本机走了约 2.749 m。试着改变速度，观察是否还能站稳。Ctrl+C 停止这个会话。`--policy expert` 使用宇树原策略，`student` 取本地最新完整训练记录，传入具体训练编号可固定复现对象。`walk`、`view`、`start`、`compare` 和 `regress` 都支持此选项。
+打开[学生实验台](http://127.0.0.1:8932/)，确认标题为「G1 学生策略」，再点「开始实验」。本机走了约 2.749 m。试着改变速度，观察是否还能站稳。Ctrl+C 停止这个会话。`--policy expert` 使用宇树原策略，`student` 取本地最新完整训练记录，传入具体训练编号可固定复现对象。`walk`、`view`、`start`、`compare`、`regress`、`ros-check` 和独立运行的 `ros-goal` 都支持此选项。
 
 **练习**　运行 `./sim regress --policy student --backend both`，再把 `student` 改为 `expert`。每次保留输出的报告路径。哪个策略的终点平面差小？哪个在 PhysX 中偏离直线更少？步态训练页约 10⁻⁶ 的导出误差只说明两个推理实现对同一输入给出相近动作。它没有衡量从起点走到终点的偏差。
 
@@ -350,6 +351,46 @@ CSV 每秒记录 50 行，6 秒共 300 行。`cmd_vx` 是目标，`body_vx` 是�
 ```
 
 `replay` 中的简写指向最新实验的代表性样本。`--repeat` 还可以重跑其他种子。每种条件只试了 8 个起点，这个结果不能当成硬件允许的延迟上限。
+
+<a id="lesson-10"></a>
+
+## 第十课 · 换物理后端，保留 ROS 2 节点
+
+准备好第四课的 Docker 和第五课的 Isaac Lab CPU 环境。先用专家策略做实验。每条命令都会启动自己的仿真和 Jazzy 容器，运行结束后自动释放。导出文件名已存在时请换一个编号。
+
+### 第一步，验证时钟和坐标系
+
+```bash
+./sim ros-check
+./sim ros-check --backend physx
+./sim ros-check --backend newton
+```
+
+独立客户端先等五种消息的时间戳相同，再对照关节读数、坐标系、位姿、角速度和力矩。随后持续发送 0.5 m/s 的前进命令，保持 2 秒仿真时间，停止发布后再观察是否站稳。请记下每次的位移和过期后的速度。向前并不保证刚好走满一米。
+
+### 第二步，控制同一个目标
+
+```bash
+./sim ros-goal --backend mujoco --html runs/mj-02.html
+./sim ros-goal --backend physx --html runs/px-02.html --csv runs/px-02.csv
+./sim ros-goal --backend newton --html runs/nt-02.html
+./sim replay runs/px-02.csv --at 1 --joint left_knee_joint
+```
+
+分别点「零速」和「判定」。比较前进与侧移，核对 `sqrt((前进 − 2)² + 侧移²)`。即使终点相近，发出零速命令时的速度也可能不同。完成第八课后，给第二条命令加 `--policy student`，换一个输出文件名再做一次。
+
+**观察差异**　MuJoCo 有仿真 IMU 和足底接触记录。两个独立后端的惯性加速度由相邻速度样本估算，未采集足底力。回放会明确标出缺测项。此时能对比左膝的实测角、目标角和力矩，无法仅凭该记录确定何时离地。
+
+### 第三步，区分两种停车
+
+```bash
+./sim ros-goal --backend physx --check-loss --html runs/px-loss-02.html
+./sim ros-goal --backend newton --check-loss
+```
+
+第一步停发 `/cmd_vel`，桥接程序等最后一条指令过期。第三步则中断 `/odom`，控制节点在 0.25 秒墙钟内没收到新反馈就主动发送零速。检查恢复后有没有再次起步。CPU 较慢时 1 秒墙钟内可能只推进了半秒仿真时间，先分清图上的时间轴与终端延迟各用哪种钟。
+
+**读代码**　从[后端选择](../lab/backends.py)进入 [Isaac Lab 驱动](../isaac/drive.py)，再查看[独立客户端的验收](../ros2/check.py)。三个后端的控制节点都订阅 `/odom` 并发布 `/cmd_vel`。如果换到真机，仍需单独验证硬件驱动、关节顺序、时序和安全控制。
 
 ## 常见问题
 

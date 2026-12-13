@@ -86,6 +86,7 @@ cd humanoid-sim-lab
 | 去掉关节力矩会发生什么 | 同上 | `./sim walk --passive --seconds 1` |
 | 如何从 ROS 2 发送命令、读回里程计 | Docker 与 `./sim setup-ros` | `./sim ros-check` 或 `./sim ros` |
 | 如何用里程计反馈走到 2 米处 | Docker 与 `./sim setup-ros` | `./sim ros-goal --html runs/goal.html`、`./sim ros-goal --check-loss` |
+| 怎样让同一 ROS 2 节点切换仿真 | `./sim setup-ros` 与 `./sim setup-lab` | `./sim ros-check --backend physx`、`./sim ros-goal --backend newton`，见[第十课](docs/lessons.md#lesson-10) |
 | 同一策略放进另一套物理引擎会怎样 | `./sim setup-lab` | `./sim compare --html runs/paths.html` |
 | 改动后怎么检查步态有没有退化 | 同上 | `./sim regress --backend both`，查看[跨仿真报告](http://127.0.0.1:8929/regress) |
 | 如何从零更新一个策略 | 同上 | `./sim train cartpole 150` 与 `./sim tensorboard` |
@@ -104,7 +105,7 @@ cd humanoid-sim-lab
 ## 代码与资源
 
 - [控制循环](lab/robot.py) 从状态得到观测，调用[速度策略](lab/policy.py)，每次推理之间做 10 次物理计算。[网页服务](lab/web.py) 负责收发图像、动作和读数。
-- [ROS 2 节点](ros2/bridge.py) 与[宿主侧桥接](lab/ros.py) 传输速度与传感器数据。[跨仿真脚本](isaac/compare.py) 按名称对齐两套关节。
+- [ROS 2 节点](ros2/bridge.py) 与[宿主侧桥接](lab/ros.py) 传输速度与传感器数据。[定距控制器](ros2/distance.py) 使用同一套里程计与速度话题。[独立物理后端](isaac/drive.py) 按关节名对齐，供 ROS 2 和[跨仿真脚本](isaac/compare.py)共用。
 - [G1 模型](https://github.com/unitreerobotics/unitree_mujoco/tree/1eb6642e3f3fdfb7fb13a9794fd6a2dd93ea0e7d/unitree_robots/g1) 来自 unitree_mujoco（BSD-3-Clause）。[速度策略与配置](https://github.com/unitreerobotics/unitree_rl_lab/tree/4960b84732b0c2ec593dccbfe963fda1bcd7b1e3/deploy/robots/g1_29dof/config/policy/velocity/v0) 来自 unitree_rl_lab（仓库为 Apache-2.0）。下载脚本按[提交号和 SHA-256](scripts/assets.lock.json) 校验，许可证随资源保存在 `.local/unitree/`。
 - [Isaac Lab](https://isaac-sim.github.io/IsaacLab/v3.0.0/source/isaaclab/installation.html) 示例使用 NVIDIA 官方 6.2 资产源内的 G1、倒立摆和地面。`./sim setup-lab` 按[校验清单](isaac/assets.lock.json) 下载到 `.local/isaac-assets/`。第三方资产各自遵循上游的使用条款。
 - Git 只跟踪代码、文档、配置与锁文件。虚拟环境、模型、权重、训练日志、CSV、录像等留在本机。

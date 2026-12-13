@@ -1,6 +1,6 @@
 # 开发记录
 
-截至 2026-12-13，已完成 D01 至 D19。后续安排见[按依赖排序的开发计划](roadmap.md)，学习操作见[分步实验课](lessons.md)。
+截至 2026-12-13，已完成 D01 至 D19 和 D22，共 20 项。后续安排见[按依赖排序的开发计划](roadmap.md)，学习操作见[分步实验课](lessons.md)。
 
 ## 已交付功能
 
@@ -25,6 +25,7 @@
 | D17 | 29 轴训练任务 | Gymnasium 接口使用与仿真部署相同的 480 维观测、29 维动作、位置 PD 与限幅。逐帧核对策略输入和物理响应。 | `./sim gait`、`.venv/bin/python -m examples.first_gait` |
 | D18 | 学生策略训练和部署 | 采样、行为克隆、ONNX 导出、MuJoCo 和独立 PhysX 对照。保留第一轮失败轨迹与最终模型。 | `./sim imitate`、`./sim walk --policy student`、[步态训练](http://127.0.0.1:8929/training) |
 | D19 | 扰动与失败复测 | 13 种条件 × 8 组初始状态 × 2 份策略。逐次检查位置、速度、航向、高度与首次跌倒时刻。 | `./sim stress`、`./sim stress --repeat latest --case act40` |
+| D22 | ROS 2 跨仿真闭环 | 同一节点驱动 MuJoCo、独立 PhysX 或 Newton。核对五类反馈、两份策略的定距误差和反馈中断。 | `./sim ros-check --backend physx`、`./sim ros-goal --backend newton` |
 
 ## 2026-12-13 · 本地基础
 
@@ -279,5 +280,28 @@
 两次完整实验的 208 行结果逐字节相同。核对了 26 份代表性回放，另复测基线、低摩擦和关节延迟，成对的 300 帧记录摘要均一致。种子 37、关节目标延迟 40 ms 时，学生在 1.50 s 跌倒，专家在 2.86 s 跌倒。实验只衡量这两个模型、这组条件和本机的短时仿真表现。
 
 **补充复测**　D18 学生网络在独立 PhysX 和 Newton 上均通过 D15 的四个工况。正常前进时相对原生 MuJoCo 的平面差分别为 0.099 m 和 0.076 m，航向差分别为 7.81° 和 4.35°。
+
+## 2026-12-13 · D22 同一个 ROS 2 节点控制三种仿真
+
+[实现 f9473a3](https://github.com/RedNobleSama/humanoid-sim-lab/commit/f9473a3) 将 D15 的 [Isaac Lab 驱动](../isaac/drive.py)用于[定距实验](../lab/goal.py)。上一层的 [ROS 2 定距节点](../ros2/goal.py) 和 [控制规律](../ros2/distance.py) 保持不变。独立后端读取 MuJoCo 模型的初始姿态、限幅和关节名称，运行时每路从自身物理状态构造观测。
+
+```bash
+./sim ros-check --backend physx
+./sim ros-goal --backend physx --html runs/physx-goal.html --json runs/physx-goal.json
+./sim ros-goal --backend newton --check-loss
+./sim ros-goal --backend newton --policy student
+```
+
+| 物理后端 | 指令保持 2 s 的位移 | 指令过期后前向速度 | 专家 2 m 平面误差 | 学生 2 m 平面误差 | 中断至显式零指令 |
+| --- | --- | --- | --- | --- | --- |
+| MuJoCo | 0.822 m | −0.026 m/s | 1.56 cm | 4.54 cm | 0.280 s |
+| 独立 PhysX | 0.758 m | −0.021 m/s | 1.51 cm | 4.50 cm | 0.280 s |
+| Newton / MJWarp | 0.756 m | −0.020 m/s | 1.94 cm | 4.78 cm | 0.323 s |
+
+每格取一个参考回合，位移和过期速度来自 `ros-check`，定距与反馈中断是分别运行的 `ros-goal`。三路都检查了同一时间戳下 29 轴名称和读数、关节力矩、TF、IMU 与里程计的一致性。两份策略的六轮平面误差都小于 8 cm。中断练习只使用专家，恢复反馈后均保持零指令。最后一列是墙钟时间，受系统调度和仿真速度影响。不能把它当作机器人的制动时间。
+
+**数据边界**　独立后端使用骨盆的世界系速度差分估算比力，扣除重力后转到机身系。角速度与姿态来自物理模型。三维回放把骨盆位姿与 29 个关节投到相同的显示模型，省略 USD 的 14 个手指关节。v3 保存 104 列，记录后端与最后子步力矩，缺少的足底力不参与支撑相判断。MuJoCo 的 v2 和旧的 v1 仍可回放。
+
+另一次回放导出的专家结果为独立 PhysX 1.46 cm、Newton 2.06 cm。用同一套控制器复测时可以出现小幅差异。
 
 **后续记录格式**　日期与任务编号 → 做了什么 → 关联代码或提交 → 复测命令与结果 → 剩余限制。只有测过的功能进入本页，待开发的内容保留在计划里。

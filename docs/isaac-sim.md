@@ -41,6 +41,10 @@ uv run --extra isaacsim isaaclab train --rl_library rsl_rl \
 
 验收时先检查启动日志选中的物理后端，再看关节数、观测维度和检查点。三轮只够确认链路。学习相机时可从图形界面加载一个 G1 场景，添加相机，对比固定相机和机身相机在运动时的图像。
 
-## 4. 规划 ROS 2 接口
+## 4. 把 ROS 2 验收条件带到 Isaac Sim
 
-本仓库的 `./sim ros` 只连接本地 MuJoCo 和它的 Jazzy 容器。容器默认禁止外网，不会自动发现另一台机器上的 Isaac Sim。将来要做多后端系统集成，先令每个仿真后端分别实现相同的 `/cmd_vel`、`/clock`、`/joint_states`、`/odom` 与坐标约定，再使用同一个上层节点做回归测试。当前工程没有真机驱动。
+先完成[第十课](lessons.md#lesson-10)。`./sim ros-check --backend physx` 和 `./sim ros-goal --backend physx` 已能在独立 OVPhysX 运行。这里的状态来自 Isaac Lab 的物理模型，没有启动 Kit，也没有 RTX 相机。
+
+在兼容主机上做 D21 时，先完成 D20 的相机验证。在同一隔离仿真网络里启用一个时钟源，逐项核对 `/clock`、`/joint_states`、`/odom`、`/tf` 和 `/imu/data` 的时间戳、单位与 `odom → pelvis` 坐标系。接着用 `/cmd_vel` 验证前进和超时站定，再复用[定距节点](../ros2/goal.py)验证 2 m 距离和反馈中断。保存日志和读数，单独记录传感器输出与估算值的差别。
+
+本地 Jazzy 容器默认禁止外网，不会自动发现另一台机器上的 Isaac Sim。当前工程没有为 Kit 配置 ROS 2 图，也没有真机驱动。
