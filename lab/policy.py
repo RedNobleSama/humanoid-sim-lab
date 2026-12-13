@@ -42,6 +42,7 @@ class VelocityPolicy:
         self.reset()
 
     def reset(self):
+        self.observation = None
         self.action = np.zeros(29)
         self.target = np.zeros(29)
         self.target[self.ids] = self.rest
@@ -58,7 +59,8 @@ class VelocityPolicy:
         """仿真关节 PD。力矩上限由各仿真后端按照 G1 XML 施加。"""
         return self.kp * (target - q) - self.kd * dq
 
-    def infer(self, angular, gravity, velocity, q, dq):
+    def observe(self, angular, gravity, velocity, q, dq):
+        """每个控制时刻只调用一次。分组更新历史并返回模型输入。"""
         # angular 和 gravity 位于机身系。两种仿真器都先把关节转换到电机顺序。
         obs = {
             "base_ang_vel": angular,
@@ -76,8 +78,22 @@ class VelocityPolicy:
             else:
                 series.append(value)
         x = np.concatenate([np.concatenate(v) for v in self.history.values()])
-        self.action = self.session.run(["actions"], {"obs": x[None].astype(np.float32)})[0][0]
-        if not np.isfinite(self.action).all():
-            raise FloatingPointError("策略输出无效，请重置仿真")
+        self.observation = x.astype(np.float32)
+        return self.observation
+
+    def predict(self, observation):
+        """只查询动作，不推进历史。可以在同一状态下向不同策略提问。"""
+        return self.session.run(["actions"], {"obs": observation[None]})[0][0]
+
+    def infer(self, angular, gravity, velocity, q, dq):
+        state = self.observe(angular, gravity, velocity, q, dq)
+        return self.set_action(self.predict(state))
+
+    def set_action(self, action):
+        """策略顺序的无量纲动作 → 电机顺序的目标角度，供 10 个物理子步复用。"""
+        values = np.asarray(action, dtype=np.float32)
+        if values.shape != (29,) or not np.isfinite(values).all():
+            raise ValueError("策略动作必须是 29 个有限数值")
+        self.action = values.copy()
         self.target[self.ids] = self.offset + self.scale * self.action
         return self.target

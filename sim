@@ -17,6 +17,7 @@ G1 人形机器人实验室 · 只控制仿真
   ./sim start                中文交互实验台，默认打开本机 8929 端口
   ./sim serve / ./sim stop   后台开启或关闭本机实验台（用户级 systemd）
   ./sim lesson               从 Python 读取每秒的位移和膝关节角度
+  ./sim gait                逐帧核对 29 轴训练环境和部署接口，可导出 --json
   ./sim study                对照 6 组速度与 4 组站立实验，可加 --html、--csv
   ./sim record walk          归档一次实验，另支持 study、compare
   ./sim records              查看本机归档编号、参数与 Git 版本
@@ -114,6 +115,7 @@ if [[ ! -x "$python_bin" || ! -f .local/unitree/policy.onnx ]]; then
 fi
 case "$command_name" in
     record|records|repeat) exec "$python_bin" -m lab.archive "$command_name" "$@" ;;
+    gait) exec "$python_bin" -m lab.gait "$@" ;;
     replay) exec "$python_bin" -m lab.replay "$@" ;;
     study) exec "$python_bin" -m lab.study "$@" ;;
     lesson) exec "$python_bin" -m examples.first_walk ;;

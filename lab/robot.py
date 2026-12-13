@@ -34,17 +34,31 @@ class Robot:
 
     def step(self, command=STOP, *, active=True):
         """前进一个控制周期。active=False 可演示撤去控制后的自由跌落。"""
-        p, m, d = self.policy, self.model, self.data
-        self.cmd = p.command(command)
+        self.cmd = self.policy.command(command)
         if active:
-            # qpos 前 7 个数为基座位置与四元数，qvel 前 6 个为线速度与角速度。
-            target = p.infer(
-                d.qvel[3:6], -d.body("pelvis").xmat[6:9], self.cmd, d.qpos[7:], d.qvel[6:]
-            )
+            observation = self.observation(self.cmd)
+            self.policy.set_action(self.policy.predict(observation))
+        self._advance(active)
+
+    def observation(self, command):
+        """追加当前帧。qpos 前 7 维为基座位姿，qvel 前 6 维为基座速度。"""
+        d = self.data
+        return self.policy.observe(
+            d.qvel[3:6], -d.body("pelvis").xmat[6:9], command, d.qpos[7:], d.qvel[6:]
+        )
+
+    def step_action(self, command, action):
+        """训练任务已在上一步生成观测，直接使用外部策略的动作。"""
+        self.cmd = self.policy.command(command)
+        self.policy.set_action(action)
+        self._advance(True)
+
+    def _advance(self, active):
+        p, m, d = self.policy, self.model, self.data
         for _ in range(self.substeps):
             # 模拟器内的位置 PD 控制。MuJoCo 还会按 XML 设置限制各电机力矩。
             if active:
-                d.ctrl[:] = p.torque(target, d.qpos[7:], d.qvel[6:])
+                d.ctrl[:] = p.torque(p.target, d.qpos[7:], d.qvel[6:])
             else:
                 d.ctrl[:] = 0
             mj.mj_step(m, d)

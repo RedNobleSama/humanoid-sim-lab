@@ -5,6 +5,7 @@ description = "A CPU-friendly Unitree G1 simulation and ROS 2 teaching lab"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "mujoco==3.12.0",
+    "gymnasium==1.4.0",
     "numpy>=2.2,<3",
     "onnxruntime>=1.23,<2",
     "pyyaml>=6,<7",
