@@ -4,6 +4,8 @@
 
 **第一次使用** · [分步教程与练习答案](docs/lessons.md) · [第一段可以修改的 Python](examples/first_walk.py) · [完整 Isaac Sim 的硬件与安装](docs/isaac-sim.md)
 
+**项目进展** · [开发计划与优先级](docs/roadmap.md) · [开发记录与复测结果](docs/development.md)
+
 ## 从这里开始
 
 面向 Linux x86-64。需要 Git、[uv](https://docs.astral.sh/uv/) 和能访问 GitHub 的网络。网页和视频用 EGL，原生窗口用 GLFW，导出 MP4 还需要 FFmpeg 与 libx264。首次安装由 uv 准备 Python 3.12。
@@ -22,6 +24,20 @@ cd humanoid-sim-lab
 - 用 Ctrl+C 退出前台服务。支持用户级 systemd 时可用 `./sim serve` 临时后台运行，用 `./sim stop` 停止。后台服务存在时，`./sim start` 会复用它。不会设置开机启动。
 - 没有图形会话也能执行 `./sim lesson`。若要自由旋转视角，执行 `./sim view` 打开 MuJoCo 原生窗口。
 - `./sim doctor` 检查本机依赖，`./sim help` 列出命令。每个服务只监听回环地址。多个标签页共享一台仿真机器人。
+
+## 查看实验分析与开发进度
+
+在实验台顶部打开[实验分析](http://127.0.0.1:8929/study)。切换 0.20 与 0.25 m/s 看低速响应，再选「站立与力矩」比较 Kp 减半和全部撤力。十组实验用新的仿真实例采集，可以拖动时间轴查看每个控制周期的读数。
+
+[开发计划](http://127.0.0.1:8929/plan) 可以按状态筛选，也可以搜索任务和验收标准。[开发记录](http://127.0.0.1:8929/log) 保留已完成的任务编号、相关代码、复测命令与限制。首次克隆或从旧版本更新后，先运行 `./sim setup` 安装依赖。
+
+```bash
+./sim plan
+./sim plan --all --html runs/handbook.html
+./sim study --csv runs/study.csv --html runs/study.html
+```
+
+两份 HTML 都可以离线打开。实验数据和导出的手册保存在本机，重复导出时换一个新文件名。
 
 ## 一次只学一件事
 

@@ -651,3 +651,66 @@ dialog a {
   color: #087258;
   text-underline-offset: 3px;
 }
+.resources {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 9px;
+}
+.resources a,
+#review {
+  text-decoration: none;
+  color: var(--green);
+  font-weight: 550;
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.resources a:hover,
+#review:hover {
+  background: var(--mint);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#review:not([hidden]) {
+  display: block;
+  text-align: center;
+  margin-top: 7px;
+}
+@media (max-width: 960px) {
+  .stack {
+    display: none;
+  }
+  .resources {
+    gap: 2px;
+    margin-left: 0;
+  }
+}
+@media (max-width: 760px) {
+  .bar {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 12px 0 6px;
+    gap: 7px;
+  }
+  .resources {
+    order: 3;
+    width: 100%;
+    justify-content: space-around;
+    border-top: 1px solid var(--line);
+    padding-top: 4px;
+  }
+  .resources a {
+    font-size: 13px;
+  }
+}
+@media (max-width: 375px) {
+  .status {
+    font-size: 10px;
+  }
+  .brand svg {
+    display: none;
+  }
+  .tools {
+    gap: 5px;
+  }
+}

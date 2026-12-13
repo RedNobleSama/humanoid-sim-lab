@@ -13,6 +13,7 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 from PIL import Image
 
+from . import guide, study
 from .render import Camera
 from .robot import STOP, Robot
 from .ros import TIMEOUT, Bridge
@@ -233,7 +234,17 @@ async def static(request):
     name = request.path[1:] or "index.html"
     if name == "favicon.ico":
         return web.Response(status=204)
-    if name not in {"index.html", "style.css", "app.js"}:
+    if name in guide.PAGES:
+        return web.Response(text=guide.page(name), content_type="text/html")
+    if name not in {
+        "index.html",
+        "style.css",
+        "app.js",
+        "study.css",
+        "study.js",
+        "guide.css",
+        "guide.js",
+    }:
         raise web.HTTPNotFound()
     return web.FileResponse(PUBLIC / name)
 
@@ -252,9 +263,21 @@ def make_app(session, port):
         )
         return resp
 
+    # 首次请求在后台线程里采集，之后只读缓存。此实例与交互机器人完全分离。
+    study_lock = asyncio.Lock()
+    study_page = None
+
+    async def analysis(request):
+        nonlocal study_page
+        async with study_lock:
+            if study_page is None:
+                study_page = await asyncio.to_thread(lambda: study.page(study.collect()))
+        return web.Response(text=study_page, content_type="text/html")
+
     app = web.Application(middlewares=[local])
     console = Console(session)
     app.router.add_get("/ws", console.socket)
+    app.router.add_get("/study", analysis)
     app.router.add_get("/{name:.*}", static)
     app.cleanup_ctx.append(console.cleanup)
     app.on_shutdown.append(console.shutdown)

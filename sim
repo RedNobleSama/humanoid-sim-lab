@@ -11,11 +11,13 @@ case "$command_name" in
         cat <<'HELP'
 G1 人形机器人实验室 · 只控制仿真
   ./sim doctor               查看本机环境及可选组件
+  ./sim plan                 查看优先级与下一项任务，可加 --all 或 --html
   ./sim setup                安装 MuJoCo 并校验模型和预训练权重
   ./sim check                离线检验模型、步态、复位和传感器
   ./sim start                中文交互实验台，默认打开本机 8929 端口
   ./sim serve / ./sim stop   后台开启或关闭本机实验台（用户级 systemd）
   ./sim lesson               从 Python 读取每秒的位移和膝关节角度
+  ./sim study                对照 6 组速度与 4 组站立实验，可加 --html、--csv
   ./sim view                 打开 MuJoCo 交互窗口（WASD 移动，X 站定，R 复位）
   ./sim walk --speed 0.5     无窗口运行 6 秒，可加 --seconds、--csv 或 --video
   ./sim walk --passive       关掉电机，做自由跌落实验
@@ -35,6 +37,12 @@ HELP
         exit 0 ;;
     doctor) exec bash scripts/doctor.sh ;;
     stop) exec bash scripts/service.sh stop ;;
+    plan)
+        if [[ ! -x "$python_bin" ]]; then
+            echo '请先执行 ./sim setup，也可直接阅读 docs/roadmap.md' >&2
+            exit 1
+        fi
+        exec "$python_bin" -m lab.guide "$@" ;;
     setup)
         uv sync --frozen --python 3.12
         exec "$python_bin" scripts/assets.py ;;
@@ -84,6 +92,7 @@ if [[ ! -x "$python_bin" || ! -f .local/unitree/policy.onnx ]]; then
     exit 1
 fi
 case "$command_name" in
+    study) exec "$python_bin" -m lab.study "$@" ;;
     lesson) exec "$python_bin" -m examples.first_walk ;;
     serve) exec bash scripts/service.sh serve ;;
     check)

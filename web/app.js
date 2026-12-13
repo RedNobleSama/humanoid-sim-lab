@@ -150,6 +150,12 @@ function updateLesson() {
       " 米。站立时控制器需要持续调整关节。按 R 恢复，再比较两者的高度。";
   }
   $("lessonText").textContent = text;
+  const review = $("review");
+  review.hidden = !done;
+  if (done) {
+    review.href = lab === 0 ? "/study" : "/study#stand";
+    review.textContent = lab === 0 ? "分解 6 秒位移差距 →" : "对比四种站立条件 →";
+  }
 }
 
 function plot() {

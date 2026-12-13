@@ -28,7 +28,19 @@ async def read_frame(ws, key, value):
 async def verify(port):
     url = f"http://127.0.0.1:{port}"
     async with ClientSession() as client:
-        for path in ["/", "/app.js", "/style.css"]:
+        for path in [
+            "/",
+            "/app.js",
+            "/style.css",
+            "/plan",
+            "/log",
+            "/lessons",
+            "/isaac-sim",
+            "/study.js",
+            "/study.css",
+            "/guide.js",
+            "/guide.css",
+        ]:
             async with client.get(url + path) as response:
                 assert response.status == 200
                 assert await response.read()
@@ -49,6 +61,11 @@ async def verify(port):
             await ws.send_json({"op": "step"})
             new_state = await read_frame(ws, "t", round(state["t"] + 0.02, 4))
             assert new_state["paused"]
+            # 核对独立分析不会修改已暂停的交互会话。
+            async with client.get(url + "/study") as response:
+                assert response.status == 200
+                html = await response.text()
+                assert "__DATA__" not in html and '"walks":' in html and '"stands":' in html
         async with client.ws_connect(url + "/ws", origin=url) as ws:
             history = (await ws.receive_json(timeout=4))["history"]
             assert history[-1][0] == new_state["t"]
@@ -60,4 +77,4 @@ async def verify(port):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8929)
-    asyncio.run(asyncio.wait_for(verify(parser.parse_args().port), timeout=12))
+    asyncio.run(asyncio.wait_for(verify(parser.parse_args().port), timeout=35))

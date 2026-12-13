@@ -27,6 +27,11 @@
           <h1>G1 运动实验室</h1>
         </div>
         <span class="stack">MuJoCo <b>·</b> 29 轴</span>
+        <nav class="resources" aria-label="实验与项目">
+          <a href="/study">实验分析</a>
+          <a href="/plan">开发计划</a>
+          <a href="/log">开发记录</a>
+        </nav>
         <div class="tools">
           <span id="link" class="status" role="status">连接中</span>
           <button id="guide" class="soft">
@@ -146,6 +151,7 @@
             <span id="trialText">开始实验</span
             ><svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7" /></svg>
           </button>
+          <a id="review" href="/study" hidden>分解 6 秒位移差距 →</a>
         </article>
         <p class="footnote">
           策略推理 50 Hz <span>·</span> 物理仿真 500 Hz <span>·</span> 仅限仿真
@@ -186,11 +192,7 @@
         </li>
       </ol>
       <p>
-        查看<a
-          href="https://github.com/RedNobleSama/humanoid-sim-lab/blob/main/docs/lessons.md"
-          target="_blank"
-          rel="noopener noreferrer"
-          >分步教程与练习答案</a
+        查看<a href="/lessons" target="_blank" rel="noopener noreferrer">分步教程与练习答案</a
         >，离线版在 <code>docs/lessons.md</code>。前台用 Ctrl+C 退出，后台用
         <code>./sim stop</code> 停止。
       </p>
