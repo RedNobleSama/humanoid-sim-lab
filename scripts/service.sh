@@ -7,6 +7,9 @@ if ! command -v systemd-run >/dev/null || ! systemctl --user show-environment &>
     echo '没有用户级 systemd，请执行 ./sim start，在终端用 Ctrl+C 退出。' >&2
     exit 1
 fi
+if [[ "$1" == running ]]; then
+    exec systemctl --user is-active --quiet "$unit"
+fi
 if [[ "$1" == stop ]]; then
     if systemctl --user is-active --quiet "$unit"; then
         systemctl --user stop "$unit"

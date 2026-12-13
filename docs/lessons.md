@@ -142,9 +142,11 @@ CSV 每秒记录 50 行，6 秒共 300 行。`cmd_vx` 是目标，`body_vx` 是�
 首次执行 `./sim setup-lab`。它会在 `.local/isaac-venv/` 安装 Isaac Lab 3 的 CPU 环境，在 `.local/isaac-assets/` 保存示例所需的 36 个资产。第一次运行还可能需要编译本地计算核。
 
 ```bash
-./sim compare --csv runs/physx-01.csv
+./sim compare --csv runs/physx-01.csv --html runs/physx-01.html
 ./sim compare --backend newton --csv runs/newton-01.csv
 ```
+
+用浏览器打开 `runs/physx-01.html`。点 **中点**，再点 **最后一帧**，对比前后差距和左右差距如何变化。拖动时间轴可以逐帧查看，每一帧相隔 20 毫秒。图中横纵轴的比例不同，实际距离以读数为准。报告包含完整数据，可断网打开。
 
 [对比脚本](../isaac/compare.py) 让每一路独立读取自己的状态，并分别维护策略历史。两路均使用同一份 ONNX、速度命令、关节映射、PD 增益、力矩上限和步长。USD 模型中另有 14 个手指关节，单独用弱 PD 保持零位。MuJoCo 使用 MJCF，Isaac Lab 使用 USD，两边的碰撞与接触细节存在差异。
 

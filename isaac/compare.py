@@ -21,6 +21,8 @@ from isaaclab_assets.robots.unitree import G1_29DOF_CFG
 from lab.policy import VelocityPolicy
 from lab.robot import Robot
 
+from .report import write_report
+
 
 def build_robot(sim, reference):
     cfg = replace(G1_29DOF_CFG, prim_path="/World/Env_[^/]*/Robot")
@@ -143,11 +145,15 @@ def main():
     parser.add_argument("--speed", type=float, default=0.5)
     parser.add_argument("--seconds", type=float, default=6)
     parser.add_argument("--csv", type=Path)
+    parser.add_argument("--html", type=Path, help="生成可离线查看的交互轨迹图")
     args = parser.parse_args()
     if not -0.5 <= args.speed <= 1.0 or not math.isfinite(args.seconds) or args.seconds < 0.02:
         parser.error("速度应在 [-0.5, 1]，时长至少 0.02 秒")
-    if args.csv and args.csv.exists():
-        parser.error("CSV 已存在，请换个文件名")
+    for path in (args.csv, args.html):
+        if path and path.exists():
+            parser.error(f"{path} 已存在，请换个文件名")
+    if args.csv and args.html and args.csv.resolve() == args.html.resolve():
+        parser.error("CSV 和 HTML 需要不同的文件名")
     reference = Robot()
     rows = compare(round(args.seconds / reference.dt), args.speed, reference, args.backend)
     _, mx, my, _, bx, by, _ = rows[-1]
@@ -161,6 +167,10 @@ def main():
                 ["time_s", "mj_x", "mj_y", "mj_z", *(f"{args.backend}_{c}" for c in "xyz")]
             )
             writer.writerows(rows)
+        print(f"已保存数据 {args.csv}")
+    if args.html:
+        write_report(args.html, rows, args.speed, args.backend)
+        print(f"用浏览器打开 {args.html} 可查看交互轨迹图。")
 
 
 if __name__ == "__main__":

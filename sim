@@ -28,6 +28,7 @@ G1 人形机器人实验室 · 只控制仿真
   ./sim train g1 3 physx     使用独立 PhysX CPU 后端训练
   ./sim train cartpole 10    先从倒立摆学训练
   ./sim compare              同一份策略，比较 MuJoCo 和 Isaac Lab / PhysX
+  ./sim compare --html runs/paths.html  导出可离线拖动的轨迹图
   ./sim compare --backend newton  改用 Newton / MJWarp
   ./sim tensorboard          查看本地训练曲线
 HELP
@@ -101,6 +102,13 @@ case "$command_name" in
         export MUJOCO_GL="${MUJOCO_GL:-egl}"
         if [[ "$command_name" == ros ]]; then
             exec "$python_bin" -m lab.web --ros "$@"
+        fi
+        if (( $# == 0 )) && bash scripts/service.sh running 2>/dev/null; then
+            echo '实验台已在后台运行  http://127.0.0.1:8929/  执行 ./sim stop 可停止。'
+            if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+                "$python_bin" -m webbrowser http://127.0.0.1:8929/
+            fi
+            exit 0
         fi
         exec "$python_bin" -m lab.web "$@" ;;
     ros2)

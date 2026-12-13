@@ -19,7 +19,7 @@ cd humanoid-sim-lab
 已经装好时，在项目根目录运行 `./sim start` 即可。打开 [本机实验台](http://127.0.0.1:8929/)，点 **开始实验**。6 秒后它自动暂停。看看实际位移，再点实验卡片的右箭头，观察撤去电机力矩后发生的变化。
 
 - 键盘用 W / S 前后移动，A / D 侧移，Q / E 转弯，X 站定，空格暂停，R 重置。运动指令持续生效，按一次即可。
-- 用 Ctrl+C 退出前台服务。支持用户级 systemd 时可用 `./sim serve` 临时后台运行，用 `./sim stop` 停止。不会设置开机启动。
+- 用 Ctrl+C 退出前台服务。支持用户级 systemd 时可用 `./sim serve` 临时后台运行，用 `./sim stop` 停止。后台服务存在时，`./sim start` 会复用它。不会设置开机启动。
 - 没有图形会话也能执行 `./sim lesson`。若要自由旋转视角，执行 `./sim view` 打开 MuJoCo 原生窗口。
 - `./sim doctor` 检查本机依赖，`./sim help` 列出命令。每个服务只监听回环地址。多个标签页共享一台仿真机器人。
 
@@ -30,7 +30,7 @@ cd humanoid-sim-lab
 | 速度指令如何变成实际位移 | `./sim setup` | `./sim lesson` |
 | 去掉关节力矩会发生什么 | 同上 | `./sim walk --passive --seconds 1` |
 | 如何从 ROS 2 发送命令、读回里程计 | Docker 与 `./sim setup-ros` | `./sim ros-check` 或 `./sim ros` |
-| 同一策略放进另一套物理引擎会怎样 | `./sim setup-lab` | `./sim compare` |
+| 同一策略放进另一套物理引擎会怎样 | `./sim setup-lab` | `./sim compare --html runs/paths.html` |
 | 如何从零更新一个策略 | 同上 | `./sim train cartpole 150` 与 `./sim tensorboard` |
 | 如何验证 G1 的 PPO 训练流程 | 同上 | `./sim train g1 3` |
 

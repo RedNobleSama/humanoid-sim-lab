@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>G1 · 两套仿真中的行走轨迹</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        font:
+          15px/1.55 -apple-system,
+          BlinkMacSystemFont,
+          "Noto Sans CJK SC",
+          "Microsoft YaHei",
+          sans-serif;
+        color: #152b29;
+        background: #f1f5f5;
+        --jade: #06755c;
+        --copper: #ba5c16;
+        --rule: #dce5e4;
+        --soft: #506763;
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 30px 26px;
+      }
+      header,
+      .controls,
+      .caption,
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+      header {
+        margin-bottom: 17px;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(21px, 3.2vw, 31px);
+        line-height: 1.4;
+        font-weight: 730;
+      }
+      h2 {
+        font-size: 17px;
+      }
+      .subtitle {
+        font-size: 14px;
+        color: var(--soft);
+        margin-top: 5px;
+      }
+      .badge {
+        color: var(--jade);
+        border: 1px solid #b4ddce;
+        background: #e4f3ea;
+        border-radius: 10px;
+        font-size: 13px;
+        white-space: nowrap;
+        padding: 6px 12px;
+        font-weight: 650;
+      }
+      section {
+        background: white;
+        border: 1px solid var(--rule);
+        border-radius: 18px;
+        box-shadow: 0 3px 8px #0d2a2103;
+        margin: 14px 0;
+        padding: 20px 26px;
+      }
+      .caption {
+        flex-wrap: wrap;
+      }
+      .legend {
+        display: flex;
+        gap: 18px;
+        font-size: 14px;
+        flex-wrap: wrap;
+      }
+      .legend span::before {
+        content: "";
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        margin-right: 6px;
+        background: currentColor;
+        vertical-align: 1px;
+      }
+      .a {
+        color: var(--jade);
+      }
+      .b {
+        color: var(--copper);
+      }
+      .legend .a::before {
+        border-radius: 50%;
+      }
+      svg {
+        display: block;
+        height: clamp(225px, 34vh, 342px);
+        width: 100%;
+        margin-top: 8px;
+      }
+      .hint {
+        font-size: 13px;
+        color: var(--soft);
+      }
+      .controls {
+        padding: 15px 0 0;
+        margin-top: 15px;
+        border-top: 1px solid var(--rule);
+      }
+      input {
+        accent-color: var(--jade);
+        flex: 1;
+        min-width: 85px;
+        cursor: pointer;
+        width: 100%;
+      }
+      output {
+        font-size: 19px;
+        font-weight: bold;
+        font-variant-numeric: tabular-nums;
+        width: 86px;
+        text-align: right;
+      }
+      nav {
+        gap: 7px;
+      }
+      button {
+        cursor: pointer;
+        padding: 6px 13px;
+        font: inherit;
+        font-size: 13px;
+        background: #fff;
+        border: 1px solid #cadad8;
+        border-radius: 8px;
+        color: inherit;
+      }
+      button:hover,
+      button:focus-visible {
+        background: #eff9f5;
+        border-color: var(--jade);
+      }
+      .values {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        margin-bottom: 15px;
+      }
+      .metric {
+        padding: 0 20px;
+        border-left: 1px solid var(--rule);
+        color: var(--soft);
+        font-size: 14px;
+      }
+      .metric:first-child {
+        padding-left: 0;
+        border: none;
+      }
+      .metric strong {
+        display: block;
+        font-size: clamp(20px, 3.3vw, 31px);
+        font-weight: 680;
+        color: #142f2a;
+        line-height: 1.45;
+        font-variant-numeric: tabular-nums;
+      }
+      .metric:last-child strong {
+        color: var(--jade);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      td,
+      th {
+        border-top: 1px solid var(--rule);
+        text-align: right;
+        padding: 6px;
+        width: 22%;
+      }
+      th {
+        color: var(--soft);
+        font-weight: 500;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+        width: 34%;
+        padding-left: 0;
+      }
+      tbody td:first-child {
+        font-weight: 650;
+      }
+      footer {
+        font-size: 14px;
+        line-height: 1.8;
+        color: var(--soft);
+      }
+      @media (max-width: 680px) {
+        main {
+          padding: 18px 12px;
+        }
+        section {
+          padding: 16px 13px;
+          border-radius: 13px;
+        }
+        .badge {
+          display: none;
+        }
+        .legend {
+          font-size: 12px;
+          gap: 12px;
+        }
+        .controls {
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .controls nav {
+          width: 100%;
+          justify-content: center;
+          margin-top: 8px;
+        }
+        .metric {
+          padding: 0 8px;
+          font-size: 12px;
+        }
+        .metric:last-child {
+          padding-right: 0;
+        }
+        .metric strong {
+          font-size: 18px;
+        }
+        td,
+        th {
+          font-size: 12px;
+          padding: 5px 2px;
+        }
+        svg {
+          height: 238px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>同一个 G1 策略，会走到同一个点吗？</h1>
+          <p class="subtitle" id="subtitle"></p>
+        </div>
+        <span class="badge">仿真对照 · 29 轴</span>
+      </header>
+      <section>
+        <div class="caption">
+          <h2>骨盆轨迹 · 俯视</h2>
+          <div class="legend"><span class="a">MuJoCo</span><span class="b" id="other"></span></div>
+        </div>
+        <svg
+          id="plot"
+          role="img"
+          aria-label="两套仿真中的水平位置，圆点表示 MuJoCo，方块表示 Isaac Lab"
+        ></svg>
+        <p class="hint">
+          向前为 X 正方向，向左为 Y
+          正方向。两轴刻度不同，用来放大侧向偏移。虚线连接同一时刻的两个位置。
+        </p>
+        <div class="controls">
+          <label for="moment">仿真时间</label>
+          <input id="moment" type="range" min="0" step="1" />
+          <output for="moment" id="time"></output>
+          <nav aria-label="跳转时间">
+            <button id="first">第一帧</button>
+            <button id="middle">中点</button>
+            <button id="last">最后一帧</button>
+          </nav>
+        </div>
+      </section>
+      <section>
+        <div class="values">
+          <div class="metric">前后差距<strong id="dx"></strong></div>
+          <div class="metric">左右差距<strong id="dy"></strong></div>
+          <div class="metric">水平距离<strong id="gap"></strong></div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>仿真环境</th>
+              <th>X（m）</th>
+              <th>Y（m）</th>
+              <th>高度（m）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="a">MuJoCo</td>
+              <td id="v1"></td>
+              <td id="v2"></td>
+              <td id="v3"></td>
+            </tr>
+            <tr>
+              <td class="b" id="backend"></td>
+              <td id="v4"></td>
+              <td id="v5"></td>
+              <td id="v6"></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <footer>
+        <b>动手试一试</b>　拖动时间轴，观察哪一方向的差距更大。两路使用相同的速度命令和 ONNX
+        策略，分别根据自身的物理状态调整动作。模型资产、接触求解和初始瞬态都会影响轨迹。
+      </footer>
+      <noscript>请在浏览器中允许本地 JavaScript，以查看轨迹和滑块。</noscript>
+    </main>
+    <script id="recording" type="application/json">
+      __LAB_RECORDING__
+    </script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const { backend, speed, rows } = JSON.parse($("recording").textContent);
+      const plot = $("plot"),
+        slider = $("moment");
+      const last = rows.length - 1;
+      $("other").textContent = "Isaac Lab · " + backend;
+      $("backend").textContent = backend;
+      $("subtitle").textContent =
+        "目标速度 " +
+        speed.toFixed(2) +
+        " m/s　·　仿真 " +
+        rows[last][0].toFixed(2) +
+        " s　·　每路 " +
+        rows.length +
+        " 个采样点";
+      slider.max = last;
+      slider.value = last;
+      function node(name, attrs, text) {
+        const item = document.createElementNS("http://www.w3.org/2000/svg", name);
+        for (const [k, v] of Object.entries(attrs)) item.setAttribute(k, v);
+        if (text !== undefined) item.textContent = text;
+        plot.append(item);
+        return item;
+      }
+      function range(col) {
+        let lo = 0,
+          hi = 0;
+        for (const row of rows) {
+          lo = Math.min(lo, row[col], row[col + 3]);
+          hi = Math.max(hi, row[col], row[col + 3]);
+        }
+        const pad = Math.max(0.005, (hi - lo) * 0.065);
+        return [lo - pad, hi + pad];
+      }
+      const xs = range(1),
+        ys = range(2);
+      function grid(a, b, count) {
+        const step = (b - a) / count,
+          unit = 10 ** Math.floor(Math.log10(step));
+        const tick = [1, 2, 2.5, 5, 10].find((t) => t * unit >= step) * unit;
+        const values = [];
+        for (let i = Math.ceil(a / tick); i <= Math.floor(b / tick); i++) values.push(i * tick);
+        return {
+          values,
+          decimals: Math.max(0, Math.ceil(-Math.log10(tick)) + (tick / unit === 2.5 ? 1 : 0)),
+        };
+      }
+      let cursor, dots;
+      function layout() {
+        plot.replaceChildren();
+        const width = plot.clientWidth,
+          height = plot.clientHeight;
+        const left = 55,
+          right = width - 14,
+          top = 27,
+          bottom = height - 31;
+        const x = (v) => left + ((v - xs[0]) / (xs[1] - xs[0])) * (right - left);
+        const y = (v) => bottom - ((v - ys[0]) / (ys[1] - ys[0])) * (bottom - top);
+        function label(tx, ty, txt, anchor) {
+          node(
+            "text",
+            { x: tx, y: ty, "text-anchor": anchor, fill: "#52665f", "font-size": 12 },
+            txt,
+          );
+        }
+        const gx = grid(...xs, Math.max(2, Math.floor(width / 90)));
+        const gy = grid(...ys, Math.max(3, Math.floor(height / 37)));
+        for (const v of gx.values) {
+          node("line", {
+            x1: x(v),
+            x2: x(v),
+            y1: top,
+            y2: bottom,
+            stroke: v === 0 ? "#acc3bd" : "#e1ebe9",
+          });
+          label(x(v), bottom + 18, v.toFixed(gx.decimals), "middle");
+        }
+        for (const v of gy.values) {
+          node("line", {
+            x1: left,
+            x2: right,
+            y1: y(v),
+            y2: y(v),
+            stroke: v === 0 ? "#99b7b0" : "#e1ebe9",
+          });
+          label(left - 9, y(v) + 4, v.toFixed(gy.decimals), "end");
+        }
+        label(left, 14, "Y · m", "start");
+        label(right, 14, "X · m →", "end");
+        const colors = ["#08785d", "#c5651e"];
+        const points = [1, 4].map((c) => rows.map((r) => [x(r[c]), y(r[c + 1])]));
+        const paths = points.map((p, i) => {
+          node("polyline", {
+            points: p.join(" "),
+            stroke: colors[i],
+            "stroke-width": 2.4,
+            opacity: 0.2,
+            fill: "none",
+          });
+          return node("polyline", {
+            stroke: colors[i],
+            "stroke-width": 2.6,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+            fill: "none",
+          });
+        });
+        dots = [];
+        const line = node("line", {
+          stroke: "#52665f",
+          "stroke-dasharray": "5 4",
+          "stroke-width": 1.5,
+        });
+        dots.push(node("circle", { r: 6.5, fill: colors[0], stroke: "white", "stroke-width": 2 }));
+        dots.push(
+          node("rect", {
+            width: 12,
+            height: 12,
+            rx: 2,
+            fill: colors[1],
+            stroke: "white",
+            "stroke-width": 2,
+          }),
+        );
+        cursor = (i) => {
+          const [xa, ya] = points[0][i],
+            [xb, yb] = points[1][i];
+          paths.forEach((p, j) => p.setAttribute("points", points[j].slice(0, i + 1).join(" ")));
+          for (const [k, v] of Object.entries({ x1: xa, y1: ya, x2: xb, y2: yb }))
+            line.setAttribute(k, v);
+          dots[0].setAttribute("cx", xa);
+          dots[0].setAttribute("cy", ya);
+          dots[1].setAttribute("x", xb - 6);
+          dots[1].setAttribute("y", yb - 6);
+        };
+        show(Number(slider.value));
+      }
+      function show(i) {
+        const r = rows[i],
+          dx = Math.abs(r[1] - r[4]),
+          dy = Math.abs(r[2] - r[5]);
+        slider.value = i;
+        $("time").textContent = r[0].toFixed(2) + " s";
+        slider.setAttribute("aria-valuetext", r[0].toFixed(2) + " 秒");
+        for (const [k, v] of Object.entries({ dx, dy, gap: Math.hypot(dx, dy) }))
+          $(k).textContent = v.toFixed(3) + " m";
+        for (let k = 1; k <= 6; k++)
+          $("v" + k).textContent = (Math.abs(r[k]) < 0.0005 ? 0 : r[k]).toFixed(3);
+        cursor(i);
+      }
+      slider.oninput = () => show(Number(slider.value));
+      $("first").onclick = () => show(0);
+      $("middle").onclick = () => show(Math.floor(last / 2));
+      $("last").onclick = () => show(last);
+      window.addEventListener("resize", layout);
+      layout();
+    </script>
+  </body>
+</html>
