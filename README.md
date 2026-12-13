@@ -49,6 +49,19 @@ cd humanoid-sim-lab
 
 第一条会在 `runs/experiments/` 创建带编号的记录，保存参数、Git 状态、模型摘要、依赖版本和 CSV。复测会创建新记录并显示差值，原记录保持不变。也可以运行 `./sim record study` 或 `./sim record compare --backend physx`。完整说明见[开发记录](docs/development.md)。
 
+## 看清 G1 的每一步
+
+打开[轨迹回放](http://127.0.0.1:8929/replay#walk)。点 **左脚卸载** 和 **左脚再受力**，拖动画面旋转视角。选「全部 29 轴」查看同一帧的关节实测、目标与力矩。站立、前进、撤力三个教学样例独立计算。用右上角的归档菜单打开自己的记录。
+
+```bash
+./sim record walk --speed 0.5 --seconds 6
+./sim replay latest --at 1
+./sim replay latest --last --joint left_knee_joint
+./sim replay latest --html runs/replay-01.html
+```
+
+`replay` 只读上次采样，`repeat` 重新计算。每次导出请换新文件名。离线回放包含 G1 网格和模型许可，保存在本机。旧版记录没有基座朝向，仍可查看平面轨迹和关节角。详见[第三课](docs/lessons.md#lesson-3)。
+
 ## 一次只学一件事
 
 | 想弄懂的问题 | 首次准备 | 每次运行 |
