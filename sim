@@ -18,6 +18,9 @@ G1 人形机器人实验室 · 只控制仿真
   ./sim serve / ./sim stop   后台开启或关闭本机实验台（用户级 systemd）
   ./sim lesson               从 Python 读取每秒的位移和膝关节角度
   ./sim study                对照 6 组速度与 4 组站立实验，可加 --html、--csv
+  ./sim record walk          归档一次实验，另支持 study、compare
+  ./sim records              查看本机归档编号、参数与 Git 版本
+  ./sim repeat latest        复测最近一条记录，亦可指定完整编号
   ./sim view                 打开 MuJoCo 交互窗口（WASD 移动，X 站定，R 复位）
   ./sim walk --speed 0.5     无窗口运行 6 秒，可加 --seconds、--csv 或 --video
   ./sim walk --passive       关掉电机，做自由跌落实验
@@ -92,6 +95,7 @@ if [[ ! -x "$python_bin" || ! -f .local/unitree/policy.onnx ]]; then
     exit 1
 fi
 case "$command_name" in
+    record|records|repeat) exec "$python_bin" -m lab.archive "$command_name" "$@" ;;
     study) exec "$python_bin" -m lab.study "$@" ;;
     lesson) exec "$python_bin" -m examples.first_walk ;;
     serve) exec bash scripts/service.sh serve ;;
